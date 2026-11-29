@@ -1483,9 +1483,12 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   points to the route mapping, not a missed split adjustment. Not yet checked which vendor or
   route serves each segment.
   Effect: any return window spanning the jump (a log move of −3.4 for F) and every trailing
-  20/60-session control containing it (volatility, returns, dollar volume). The bars are dated
-  outside each company's earnings windows, so earnings-event targets at h ≤ 2 should not span
-  them; the trailing controls do. kronolex's Phase 3 primary test is unchanged without these
+  20/60-session control containing it (volatility, returns, dollar volume). Checked against
+  the 8-K events: no earnings target window up to h = 20 spans a splice. Two edge cases:
+  LNT's earnings 8-K is decided on the splice day (2019-02-22). Its targets start after the
+  jump, but its open gap is −80%. F's guidance 8-K of 2022-09-20 has an h = 20 window that
+  spans it. The trailing controls of later events contain the jump for up to 60 sessions.
+  kronolex's Phase 3 primary test is unchanged without these
   tickers. SIVB 2023-03-28 (106.04 → 0.40, after four zero-volume stale bars) is the real
   collapse, not a splice.
   A repair (route overrides or a splice check in `CachedPrices`) needs a user decision.
