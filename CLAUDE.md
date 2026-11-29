@@ -1473,3 +1473,19 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   stands as recorded in c4fc80 and f8d2ab; drop "marginal". Not checked: whether sentiq's own
   target or feature code is affected by those NaN opens (its results match the fixed
   reproduction, which suggests not).
+- 2026-11-29 DATA ISSUE (found by kronolex Phase 3, not fixed): four price splices in the
+  priced S&P 500 panel, as exported in kronolex snapshot
+  `sentiq_events-20261129T014541Z-43dccd24`. Each is a one-session level jump with no split or
+  dividend recorded. It looks like another instrument's history, or an unadjusted series,
+  stitched onto the route:
+  F 2022-10-17 (close 350.1 → 11.83), LNT 2019-02-22 (228.15 → 45.68), STZ 2024-12-16
+  (4,793.2 → 232.92), TT 2022-01-10 (37.85 → 190.14). Volumes jump with the level, which
+  points to the route mapping, not a missed split adjustment. Not yet checked which vendor or
+  route serves each segment.
+  Effect: any return window spanning the jump (a log move of −3.4 for F) and every trailing
+  20/60-session control containing it (volatility, returns, dollar volume). The bars are dated
+  outside each company's earnings windows, so earnings-event targets at h ≤ 2 should not span
+  them; the trailing controls do. kronolex's Phase 3 primary test is unchanged without these
+  tickers. SIVB 2023-03-28 (106.04 → 0.40, after four zero-volume stale bars) is the real
+  collapse, not a splice.
+  A repair (route overrides or a splice check in `CachedPrices`) needs a user decision.
