@@ -517,3 +517,37 @@ class PitUniverse:
             .alias("valid_from"),
             "etf",
         ).sort("ticker", "valid_from")
+
+
+def drop_cik_duplicates(
+    df: pl.DataFrame, cik_col: str = "cik", date_col: str = "date", members=None
+) -> pl.DataFrame:
+    """Rows identical but for the CIK are one event reaching one ticker through several CIKs
+    of the same company: after a holding-company reorganisation parent and predecessor file
+    8-Ks as co-registrants (Apache/APA, Exxon, BlackRock, Xerox), so the item links to both
+    and both fan out to the ticker. Keep one row: the CIK that is the ticker's index member on
+    that date (``members``: ticker, cik, start, end), else the smallest. Order is preserved.
+    Found 2026-11-28: 34 earnings 8-Ks counted twice in event studies."""
+    key = [c for c in df.columns if c != cik_col]
+    if df.height == 0 or not df.select(key).is_duplicated().any():
+        return df
+    d = df.with_row_index("_r")
+    member_rows: list[int] = []
+    if members is not None:
+        m = members.select("ticker", pl.col("cik").cast(pl.Int64).alias(cik_col), "start", "end")
+        member_rows = (
+            d.select("_r", "ticker", pl.col(cik_col).cast(pl.Int64), date_col)
+            .join(m, on=["ticker", cik_col])
+            .filter(
+                (pl.col(date_col) >= pl.col("start"))
+                & (pl.col("end").is_null() | (pl.col(date_col) < pl.col("end")))
+            )["_r"]
+            .to_list()
+        )
+    return (
+        d.with_columns(pl.col("_r").is_in(member_rows).alias("_m"))
+        .sort(["_m", cik_col], descending=[True, False])
+        .unique(key, keep="first")
+        .sort("_r")
+        .drop("_r", "_m")
+    )

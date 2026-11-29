@@ -1420,3 +1420,27 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   *.part / *.lock. Exit >= 8 = failure (last_success not advanced, retried next trigger).
   Status `data/state/mirror-status.json`, log `data/mirror.log`. First full copy 3.3 h (266k
   files, 11.9 GB); nightly incremental ~50 min, mostly scanning.
+- 2026-11-28 (user decision; found via kronolex's snapshot export) PRICE CACHE + DUPLICATE
+  EVENTS. (a) `CachedPrices` refetched only the requested window and overwrote the cache, so
+  two routes sharing a fetch symbol (ABC's history under COR, FB/META, MMC/MRSH, BK/BNY, …)
+  evicted each other: every eval re-downloaded them, offline readers lost them. A refetch now
+  covers cached ∪ requested window (one request, one split vintage) and drops the symbol's
+  window-derived dividends/splits (d4dbdf8). Overrides `FB: tiingo:META`, `ANTM: tiingo:ELV`
+  added (Tradier's META starts 2023-02, ELV 2022-06; Tiingo files the old history under the
+  new ticker; FB 2019-01-02 close 135.68 checked, no splice at the renames): FB/ANTM
+  pre-rename events are now priced. (b) Event studies counted some events twice. `fan_out`
+  kept one row per CIK, and co-registrant 8-Ks after holding-company reorganisations (Apache
+  6769 / APA 1841666, Exxon 34088 / 2115436, BlackRock, Xerox) link to both CIKs of one
+  ticker → 34 earnings 8-Ks doubled in the recall check (all `_llm_events` / `fan_out` event
+  studies affected alike). Now `drop_cik_duplicates` keeps one row per ticker (the member CIK
+  on that date, else the smallest). (c) `_llm_events` took every canonical score of a
+  document: 36 masked 8-Ks also carry a pilot-lexicon score (mask 674acb…, 2026-10-10) next
+  to the current one, and 12 unmasked documents a launch-day duplicate (null mask_id) → now
+  `event_scores` keeps the latest scorer version per (item, ticker). Features
+  (`features/aggregate.py`) still join every score on text_hash: masked feature sets may
+  double-count those 36 documents (not changed; would need a FEATURE_VERSION decision).
+  Effect on recall check c4fc80 (n 11,622 included the 34 doubles): kronolex's reproduction
+  on today's lake, one row per event (n 11,614; lake drifted since 10-24, linker v4 relink):
+  IC Haiku +0.026, student +0.013, diff −0.013 [−0.028, +0.002], p 0.075, corr 0.776. The
+  difference CI now covers 0, which bears on the AMBIGUOUS reading above; a rerun of
+  `recall-check` on the fixed code is needed before restating that result (not done).

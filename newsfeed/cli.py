@@ -78,7 +78,7 @@ from newsfeed.scoring.runner import ScoringJob, estimate_cost, plan_targets
 from newsfeed.storage import FileLock, Store
 from newsfeed.tickers import TickerHolders, TickerLinker, TickerMap, Universe, load_ticker_map
 from newsfeed.timeutil import MarketCalendar, get_calendar, utcnow
-from newsfeed.universe_pit import PitUniverse
+from newsfeed.universe_pit import PitUniverse, drop_cik_duplicates
 
 NY_TZ = ZoneInfo("America/New_York")
 
@@ -201,7 +201,8 @@ class Context:
     ) -> pl.DataFrame:
         """Company events -> one row per ticker: every ticker the CIK ever had, minus shared
         tickers held by another company on ``date_col`` (New York date), and, in PIT mode,
-        only tickers that are index members on that date."""
+        only tickers that are index members on that date. An event several CIKs of one
+        company carry reaches each ticker once (``drop_cik_duplicates``)."""
         c2t = self.universe(full=True).cik_to_tickers
         fan = pl.DataFrame(
             [{cik_col: c, "ticker": t} for c, ts in c2t.items() for t in ts],
@@ -209,9 +210,10 @@ class Context:
         )
         out = df.with_columns(pl.col(cik_col).cast(pl.Int64)).join(fan, on=cik_col)
         if self.cfg.universe.mode != "sp500_pit":
-            return out
+            return drop_cik_duplicates(out, cik_col, date_col)
         out = self.pit.holders().restrict(out, cik_col, date_col)
-        return out.filter(self.pit.is_member(out.select("ticker", pl.col(date_col).alias("date"))))
+        out = out.filter(self.pit.is_member(out.select("ticker", pl.col(date_col).alias("date"))))
+        return drop_cik_duplicates(out, cik_col, date_col, self.pit.members)
 
     def universe_sig(self) -> str:
         """Content hash of the PIT membership table ("" in static mode)."""
@@ -1738,6 +1740,26 @@ def _canon_ciks(ctx: Context, cfg: AppConfig) -> pl.DataFrame:
     return links.join(canon_df, on="cik")
 
 
+def event_scores(store: Store, *, masked: bool, model: str, prompt_hash: str) -> pl.DataFrame:
+    """Canonical (replicate 0, ok) scores of one scorer, one row per document and ticker: the
+    latest, i.e. the current scorer version. A new mask lexicon or prompt rendering is a new
+    cache entry, so a document can carry a superseded score too (36 masked 8-Ks keep a pilot
+    lexicon's score; found 2026-11-28). For live items a later scored_at only delays t_use."""
+    return store.query(
+        """
+        SELECT item_id, ticker AS canon, sentiment, relevance, event_type, scored_at,
+               surprise_vs_expectations, materiality, confidence, novelty
+        FROM scores
+        WHERE status = 'ok' AND masked = $masked AND replicate = 0
+          AND model = $m AND prompt_hash = $h
+        QUALIFY row_number() OVER (
+            PARTITION BY item_id, ticker ORDER BY scored_at DESC, run_id DESC
+        ) = 1
+        """,
+        {"masked": masked, "m": model, "h": prompt_hash},
+    )
+
+
 def _llm_events(
     ctx: Context,
     cfg: AppConfig,
@@ -1759,20 +1781,12 @@ def _llm_events(
     founders = store.query("SELECT item_id FROM item_story WHERE story_id = item_id")
     items = items.join(founders, on="item_id", how="semi")
     src = feature_sources(ctx)
-    scores = store.query(
-        """
-        SELECT item_id, ticker AS canon, sentiment, relevance, event_type, scored_at,
-               surprise_vs_expectations, materiality
-        FROM scores
-        WHERE status = 'ok' AND masked = $masked AND replicate = 0
-          AND model = $m AND prompt_hash = $h
-        """,
-        {
-            "masked": fc.llm_masked if masked is None else masked,
-            "m": src.llm_model,
-            "h": src.llm_prompt_hash,
-        },
-    )
+    scores = event_scores(
+        store,
+        masked=fc.llm_masked if masked is None else masked,
+        model=src.llm_model,
+        prompt_hash=src.llm_prompt_hash,
+    ).drop("confidence", "novelty")  # callers' columns unchanged
     ev = (
         items.join(scores, on="item_id")
         .filter(
