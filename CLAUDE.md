@@ -1444,3 +1444,22 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   IC Haiku +0.026, student +0.013, diff −0.013 [−0.028, +0.002], p 0.075, corr 0.776. The
   difference CI now covers 0, which bears on the AMBIGUOUS reading above; a rerun of
   `recall-check` on the fixed code is needed before restating that result (not done).
+- 2026-11-28 (user decision) FEATURE_VERSION 3 + RESULT recall check rerun (run f8d2ab).
+  (a) Features had both duplicate kinds of the entry above: `load_events` kept one row per
+  linked CIK (co-registrant items counted twice in volumes, LLM counts and sums, masked and
+  unmasked alike), and the score join took every score per text_hash (superseded pilot-lexicon
+  masked scores, launch-day duplicates). Now one row per (item, ticker), smallest CIK, and the
+  latest scorer version per (item, ticker, text_hash); FEATURE_VERSION 2 → 3, so every
+  feature_set_id changes. Stored sets keep their old ids and contents; results pinned to them
+  stand as recorded, new evals need rebuilt sets. (b) `recall-check` on the fixed code
+  (10,000 reps; report `data/reports/recall-check-20261129T015129Z-f8d2ab.md`), today's lake:
+  earnings 11,711 Haiku events in the window, 11,710 with a student score. Primary
+  close/2/market (n 11,617): IC Haiku +0.026 (p 0.034), student +0.011 (p 0.35), diff −0.015
+  [−0.029, −0.001], p 0.038; corr 0.776. By the pre-registered reading: still AMBIGUOUS
+  (student keeps < half, difference CI excludes 0), as in c4fc80. The entry above ("CI now
+  covers 0") rested on kronolex's reproduction, which uses its own targets and bootstrap
+  (block h+1, seed 7) and gets p 0.075: the difference sits at the 5% edge and which side it
+  lands on depends on the bootstrap, so read the AMBIGUOUS result as marginal. Other earnings
+  cells: close/1/market +0.017 vs +0.005 (diff p 0.093), close/1/sector +0.022 vs +0.012
+  (0.143), close/2/sector +0.030 vs +0.014 (0.022). Guidance (n 953): +0.078 vs +0.048, diff
+  −0.030 [−0.080, +0.020]. H1/H2 unchanged.

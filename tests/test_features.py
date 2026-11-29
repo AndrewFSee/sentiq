@@ -567,3 +567,46 @@ def test_llm_event_type_and_title_filters(env):
     )
     r = row(build_features(env.store, other_types, [T], env.c2t, env.sources()), "AAPL", T)
     assert r["1h_llm_n"] == 0 and r["1h_n_items"] == 4  # only LLM aggregates are filtered
+
+
+# ------------------------------------------------------------------ one row per event
+def test_a_superseded_score_counts_once_with_the_latest_version(env):
+    """A document scored again under a new scorer version (new cache_key, same text: a new mask
+    lexicon or prompt rendering) counts once, with the latest score (FEATURE_VERSION 3)."""
+    T = utc(2026, 7, 31, 14, 0)
+    assert row(feats(env, [T], ["GOOGL"]), "GOOGL", T)["5d_llm_n"] == 1
+    new = env.store.query("SELECT * FROM scores WHERE ticker = 'GOOGL'").with_columns(
+        (pl.col("cache_key") + "-v2").alias("cache_key"),
+        pl.lit(-0.77).alias("sentiment"),
+        (pl.col("scored_at") + timedelta(microseconds=1)).alias("scored_at"),
+        pl.lit("v2").alias("run_id"),
+    )
+    env.store.scores_dir.joinpath("v2").mkdir(exist_ok=True)
+    env.store.write_scores(new.to_dicts(), "v2")
+    after = row(feats(env, [T], ["GOOGL"]), "GOOGL", T)
+    assert after["5d_llm_n"] == 1
+    assert after["5d_llm_sent_cwmean"] == pytest.approx(-0.77)
+
+
+def test_an_item_linked_to_two_ciks_of_one_ticker_counts_once(env):
+    """Co-registrant 8-Ks after a holding-company reorganisation link to both CIKs of one
+    company; both fan out to its ticker, which must not double the item (FEATURE_VERSION 3)."""
+    T = utc(2026, 7, 31, 14, 0)
+    want = feats(env, [T], ["AAPL"])
+    ids = env.store.query("SELECT DISTINCT item_id FROM item_tickers WHERE cik = 320193")
+    links = env.store.query("SELECT * FROM item_tickers_all").join(ids, on="item_id")
+    later = links["linked_at"].max() + timedelta(seconds=1)
+    relinked = pl.concat(
+        [
+            links,
+            links.filter(pl.col("cik") == 320193).with_columns(
+                pl.lit(999999, pl.Int64).alias("cik")
+            ),
+        ]
+    ).with_columns(pl.lit(later).alias("linked_at"))
+    env.store.tickers_dir.joinpath("reorg").mkdir(exist_ok=True)
+    env.store.write_ticker_links(relinked.to_dicts(), "reorg")
+    c2t = {**env.c2t, 999999: ["AAPL"]}  # the new holding company's CIK
+    got = build_features(env.store, env.cfg, [T], c2t, env.sources(), tickers=["AAPL"])
+    assert want.height == 1 and want["5d_n_items"][0] > 0
+    assert_frame_equal(got, want)

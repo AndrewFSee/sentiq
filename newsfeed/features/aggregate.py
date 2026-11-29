@@ -46,7 +46,10 @@ from newsfeed.storage import Store
 from newsfeed.tickers import TickerHolders
 from newsfeed.timeutil import MarketCalendar, ensure_utc
 
-FEATURE_VERSION = 2  # 2: events reach a shared ticker (IR, BBT) only while their CIK holds it
+# 2: events reach a shared ticker (IR, BBT) only while their CIK holds it
+# 3: one row per (item, ticker) across co-registrant CIKs; one score per (item, ticker, text):
+#    the latest scorer version (2026-11-28)
+FEATURE_VERSION = 3
 RELEVANCE_RANK = {"passing": 0, "secondary": 1, "primary": 2}
 _US = 1_000_000  # microseconds per second
 
@@ -163,6 +166,16 @@ def load_events(
             "cik",
             "_d",
         ).drop("_d")
+    # one row per (item, ticker): co-registrant 8-Ks after a holding-company reorganisation
+    # link to both CIKs of one company, and both fan out to its ticker (Apache/APA, Exxon,
+    # BlackRock, Xerox; found 2026-11-28, FEATURE_VERSION 3). Keep the smallest CIK.
+    base = (
+        base.with_row_index("_r")
+        .sort("cik")
+        .unique(["item_id", "ticker"], keep="first")
+        .sort("_r")
+        .drop("_r")
+    )
     base = base.with_columns(
         pl.col("tradable_at").dt.epoch("us").alias("t_trad"),
         pl.coalesce("story_id", "item_id").alias("story_id"),
@@ -177,6 +190,13 @@ def load_events(
         FROM scores
         WHERE status = 'ok' AND masked = $masked AND replicate = 0
           AND model = $m AND prompt_hash = $h
+        -- one score per document text and ticker: the latest scorer version (a new mask
+        -- lexicon or prompt rendering is a new cache entry; 36 masked 8-Ks also carry a pilot
+        -- lexicon's score; FEATURE_VERSION 3). For live items a later scored_at only delays
+        -- t_llm.
+        QUALIFY row_number() OVER (
+            PARTITION BY item_id, ticker, text_hash ORDER BY scored_at DESC, run_id DESC
+        ) = 1
         """,
         {"m": src.llm_model, "h": src.llm_prompt_hash, "masked": cfg.features.llm_masked},
     )
