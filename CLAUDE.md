@@ -1463,3 +1463,13 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   cells: close/1/market +0.017 vs +0.005 (diff p 0.093), close/1/sector +0.022 vs +0.012
   (0.143), close/2/sector +0.030 vs +0.014 (0.022). Guidance (n 953): +0.078 vs +0.048, diff
   −0.030 [−0.080, +0.020]. H1/H2 unchanged.
+- 2026-11-29 CORRECTION of the entry above: the AMBIGUOUS reading is not bootstrap-dependent.
+  kronolex's p 0.075 came from a bug in its own targets, not from its bootstrap: Tradier bars
+  without an open (NaN) on 2025-03-06 and 2026-03-19 (116 symbols) passed kronolex's null
+  checks, and the NaN carried through its cumulative sums into every later target of those
+  symbols (604 earnings events lost). With NaN prices treated as missing (kronolex
+  `events.gridded`), the reproduction gives n 11,611, IC Haiku +0.025, student +0.010, diff
+  −0.015 [−0.029, −0.001], p 0.035, corr 0.776, in line with f8d2ab. The AMBIGUOUS reading
+  stands as recorded in c4fc80 and f8d2ab; drop "marginal". Not checked: whether sentiq's own
+  target or feature code is affected by those NaN opens (its results match the fixed
+  reproduction, which suggests not).
