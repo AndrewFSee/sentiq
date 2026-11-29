@@ -180,11 +180,19 @@ class CachedPrices:
     ) -> pl.DataFrame:
         bars_p = self.dir / f"{symbol}.parquet"
         meta_p = self._meta(symbol)
-        if bars_p.exists() and meta_p.exists() and not refresh:
+        lo, hi = start - timedelta(days=45), end  # 45 days of room for trailing controls
+        cached = bars_p.exists() and meta_p.exists()
+        if cached:
             m = json.loads(meta_p.read_text())
+            m_start, m_end = date.fromisoformat(m["start"]), date.fromisoformat(m["end"])
+            # a refetch covers the cached window too: one symbol can serve several routes
+            # (COR = ABC 2018-2023 + COR 2023-), and fetching only the new window overwrote
+            # the other route's history on every run (found 2026-11-28). One request for the
+            # whole span also keeps the bars on a single split-adjustment vintage.
+            lo, hi = min(lo, m_start), max(hi, m_end)
+        if cached and not refresh:
             if m.get("not_found"):  # the vendor does not know the symbol at all (404)
                 return pl.read_parquet(bars_p)
-            m_start, m_end = date.fromisoformat(m["start"]), date.fromisoformat(m["end"])
             if m_start <= start and m_end >= end:
                 return pl.read_parquet(bars_p).filter(pl.col("date").is_between(start, end))
             if m_start <= start:
@@ -195,14 +203,17 @@ class CachedPrices:
                     return bars.filter(pl.col("date").is_between(start, end))
         if self.source is None:
             raise RuntimeError(f"no cached prices for {symbol} {start}..{end} and no source")
-        lo = start - timedelta(days=45)  # room for trailing controls
-        bars = self.source.daily_bars(symbol, lo, end)
+        bars = self.source.daily_bars(symbol, lo, hi)
         bars.write_parquet(bars_p)
+        # Tiingo derives dividends/splits from the fetched window and adjusts for the splits
+        # inside it: drop the cached ones so they are rebuilt consistently with these bars
+        for kind in ("dividends", "splits"):
+            (self.dir / f"{symbol}.{kind}.parquet").unlink(missing_ok=True)
         meta_p.write_text(
             json.dumps(
                 {
                     "start": lo.isoformat(),
-                    "end": end.isoformat(),
+                    "end": hi.isoformat(),
                     "fetched_at": utcnow().isoformat(),
                     "not_found": symbol in getattr(self.source, "not_found", ()),
                 }

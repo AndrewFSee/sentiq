@@ -380,3 +380,34 @@ def test_tiingo_quota_answer_raises_and_is_never_cached(tmp_path):
     with pytest.raises(TiingoLimitError):
         cache.search("avanos medical")
     assert not any(tmp_path.rglob("*.*"))
+
+
+def test_cache_shared_by_two_routes_keeps_both_windows(tmp_path):
+    """One fetch symbol serving two routes (COR = ABC's history 2018-2023 + COR's own window):
+    fetching the second window used to overwrite the first, so every run refetched and an
+    offline reader lost the older route (found 2026-11-28)."""
+    days = weekdays(date(2021, 1, 4), 200)
+    src = MemSource({"COR": bars(days, [float(i) for i in range(200)])})
+    cache = CachedPrices(src, tmp_path)
+    early, late = (days[0], days[80]), (days[120], days[199])
+    a = cache.daily_bars("COR", *late)
+    b = cache.daily_bars("COR", *early)  # earlier window: refetches the union
+    assert len(src.calls) == 2
+    assert cache.daily_bars("COR", *late).equals(a)
+    assert cache.daily_bars("COR", *early).equals(b)
+    assert len(src.calls) == 2  # both windows now served from the cache
+    offline = CachedPrices(None, tmp_path)
+    assert offline.daily_bars("COR", days[0], days[199]).height == 200
+
+
+def test_refetch_drops_window_derived_dividends(tmp_path):
+    days = weekdays(date(2021, 1, 4), 60)
+    src = MemSource({"X": bars(days, [1.0] * 60)})
+    cache = CachedPrices(src, tmp_path)
+    cache.daily_bars("X", days[50], days[59])
+    cache.dividends("X")
+    cache.splits("X")
+    assert (tmp_path / "X.dividends.parquet").exists()
+    cache.daily_bars("X", days[0], days[59])  # wider window -> refetch
+    assert not (tmp_path / "X.dividends.parquet").exists()
+    assert not (tmp_path / "X.splits.parquet").exists()
