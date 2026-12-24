@@ -258,12 +258,13 @@ eval:
     HCP: "tiingo:DOC"      # Healthpeak: HCP -> PEAK -> DOC; Tiingo's DOC has its history
     PEAK: "tiingo:DOC"     #   (2019-01-02 close 26.98, not Physicians Realty's old DOC)
     ABC: "tiingo:COR"      # Tradier's COR is another instrument before 2019-03-11 (2026-12-24)
+    VIAC: "tiingo:PARAA"   # ViacomCBS class A, as PARA below (2026-12-24)
     PARA: "tiingo:PARAA"   # vendors gave PARA to Parabolic Technologies; Paramount class A
                            #   (thin, not the class B member; ends 2025-08-07) (2026-12-24)
     MSGS: "tradier:MSGK"   # MSG Sports -> MSG Knickerbockers after the MSGR spin-off
                            #   (2026-10-26); Tradier's MSGK has the spin-adjusted history
   # No free price history found (Tradier, Tiingo, successors), left unpriced: APC, NFX, SCG,
-  # STI, INFO, VIAC (2019-12..2022-02), WRK -- ~13 of ~3700 member ticker-years. Also
+  # STI, INFO, WRK -- ~11 of ~3700 member ticker-years. Also
   # FOX/FOXA before 2019-03-12: the tickers then belonged to 21st Century Fox (other CIK).
   market_etf: SPY
   sector_etfs: {AAPL: XLK, MSFT: XLK, NVDA: XLK, AMZN: XLY, GOOGL: XLC, GOOG: XLC, META: XLC,

@@ -330,8 +330,8 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   Tiingo files a security under its *last* ticker (FRC→FRCB, SIVB→SIVBQ, CDAY→DAY,
   COG→CTRA, DISCA→WBD, HCP/PEAK→DOC); same-CIK tickers and Tiingo name search are tried
   automatically, the rest are `eval.price_overrides` (each verified against a known price).
-- Unpriced (no free source): APC, NFX, SCG, STI, INFO, VIAC (2019-12..2022-02), WRK, and
-  FOX/FOXA before 2019-03-12 (then 21st Century Fox) — ~13 of ~3700 member ticker-years.
+- Unpriced (no free source): APC, NFX, SCG, STI, INFO, WRK, and
+  FOX/FOXA before 2019-03-12 (then 21st Century Fox) — ~11 of ~3700 member ticker-years.
   `scripts/prefetch_prices.py` warms both caches and writes `data/reports/prices-prefetch.csv`.
 - Tiingo bars are unadjusted + `divCash`/`splitFactor`; converted to Tradier's convention
   (split-adjusted bars and dividends, no dividend adjustment). Free tier: 50 req/hour, 1000/day,
@@ -1580,3 +1580,8 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   next-day jump. Fragile, noted only, not a finding. Run 07237d is the *old-price* comparison
   for test 8 (scratch script, nothing in its report says so), not a new variant. No conclusion
   changes; H1-H4 definitions unchanged.
+- 2026-12-24 (user decision) VIAC PRICED: `price_overrides` VIAC -> tiingo:PARAA in every config
+  (ViacomCBS class A, same caveat as PARA: thin, ~$2.8M a day).
+  Complete 2019-12-05 -> 2022-04-01, no unconfirmed jumps; earlier evals had these rows
+  unpriced (~9 test-1 earnings days added). No eval re-run with it yet, so the next run of any
+  pre-holdout test has slightly more rows than those logged above. Holdout unaffected.
