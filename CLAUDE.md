@@ -1585,3 +1585,8 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   Complete 2019-12-05 -> 2022-04-01, no unconfirmed jumps; earlier evals had these rows
   unpriced (~9 test-1 earnings days added). No eval re-run with it yet, so the next run of any
   pre-holdout test has slightly more rows than those logged above. Holdout unaffected.
+- 2026-12-24 RESULT test 1 re-run with VIAC priced (run 876807, pre-holdout, 1,000 reps; previous
+  run cb3a8a -> now): 9 earnings days added (n 15,752 -> 15,761), VIAC the only change in the
+  prices CSV. close/market h1 +0.0193 -> +0.0194 (p 0.088), h2 +0.0319 -> +0.0318 (p 0.020); no
+  univariate IC moved by more than 0.0007, model lifts by up to 0.005; no BH discovery. No
+  conclusion changes.
