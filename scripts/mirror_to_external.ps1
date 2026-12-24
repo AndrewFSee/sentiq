@@ -11,7 +11,7 @@
 #   D:\sentiq-archive    -> <Seagate>\sentiq-archive
 # The drive is found by its volume label, not its letter (letters change). If it isn't
 # connected the script exits; the next connection (or the next night) copies.
-# Skipped: *.tmp / *.part (files being written) and *.lock. newsfeed.duckdb may be copied while
+# Skipped: data\ref\defeatbeta (see below), *.tmp / *.part (files being written) and *.lock. newsfeed.duckdb may be copied while
 # the collector writes to it; a torn copy is replaced the next night (the Parquet lake is
 # append-only and written by atomic rename, so it copies consistently).
 # Status: data\state\mirror-status.json; log: data\mirror.log; robocopy logs: data\state\mirror\.
@@ -97,8 +97,9 @@ try {
         $rlog = Join-Path $RoboDir ("robocopy-$stamp-" + ($j.Dst -replace '[\\:]', '_') + '.log')
         $rargs = @($j.Src, $dst, '/E', '/COPY:DAT', '/DCOPY:T', '/R:2', '/W:5', '/MT:8', '/XJ',
                   '/XF', '*.tmp', '*.part', '*.lock', '/NP', '/NFL', '/NDL', "/LOG:$rlog")
-        # the mirror itself writes into data\state\mirror (its logs); copy those next time
-        if ($j.Dst -eq 'sentiq-mirror\data') { $rargs += @('/XD', $RoboDir) }
+        # not copied: this script's own logs, and the defeatbeta download (a new 2.3 GB file most
+        # days, re-downloadable; the calls themselves are in the lake, the test-5 pin in the archive)
+        if ($j.Dst -eq 'sentiq-mirror\data') { $rargs += @('/XD', $RoboDir, (Join-Path $j.Src 'ref\defeatbeta')) }
         $t0 = Get-Date
         $p = Start-Process -FilePath robocopy.exe -ArgumentList $rargs -NoNewWindow -PassThru
         $null = $p.Handle            # without a cached handle ExitCode comes back empty
