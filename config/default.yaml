@@ -257,6 +257,9 @@ eval:
     ANTM: "tiingo:ELV"     # Tradier's ELV starts 2022-06, Tiingo's ELV carries Anthem
     HCP: "tiingo:DOC"      # Healthpeak: HCP -> PEAK -> DOC; Tiingo's DOC has its history
     PEAK: "tiingo:DOC"     #   (2019-01-02 close 26.98, not Physicians Realty's old DOC)
+    ABC: "tiingo:COR"      # Tradier's COR is another instrument before 2019-03-11 (2026-12-24)
+    PARA: "tiingo:PARAA"   # vendors gave PARA to Parabolic Technologies; Paramount class A
+                           #   (thin, not the class B member; ends 2025-08-07) (2026-12-24)
     MSGS: "tradier:MSGK"   # MSG Sports -> MSG Knickerbockers after the MSGR spin-off
                            #   (2026-10-26); Tradier's MSGK has the spin-adjusted history
   # No free price history found (Tradier, Tiingo, successors), left unpriced: APC, NFX, SCG,

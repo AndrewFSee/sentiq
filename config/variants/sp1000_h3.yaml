@@ -197,6 +197,9 @@ eval:
     SIVB: "tiingo:SIVBQ"   # SVB Financial, failed 2023-03-10
     HFC: "tradier:DINO"    # HollyFrontier -> HF Sinclair (new CIK, same listing history)
     DISCA: "tiingo:WBD"    # Tradier's WBD starts 2022-04; Tiingo's carries DISCA (checked)
+    ABC: "tiingo:COR"      # Tradier's COR is another instrument before 2019-03-11 (2026-12-24)
+    PARA: "tiingo:PARAA"   # vendors gave PARA to Parabolic Technologies; Paramount class A
+                           #   (thin, not the class B member; ends 2025-08-07) (2026-12-24)
     FB: "tiingo:META"      # Tradier's META starts 2023-02, Tiingo's META carries FB (2026-11-28)
     ANTM: "tiingo:ELV"     # Tradier's ELV starts 2022-06, Tiingo's ELV carries Anthem
     HCP: "tiingo:DOC"      # Healthpeak: HCP -> PEAK -> DOC; Tiingo's DOC has its history

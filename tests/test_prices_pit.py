@@ -345,6 +345,31 @@ def test_spliced_tradier_series_replaced_but_real_jumps_kept(tmp_path):
     assert rep["LONE"]["jumps_unverified"] == str(days[20])
 
 
+def test_small_splice_needs_a_volume_break(tmp_path, caplog):
+    days = weekdays(date(2021, 1, 4), 60)
+    closes = [152.0] * 30 + [211.0] * 30  # +33% log: below JUMP_LOG
+    quiet = [50_000.0] * 30 + [5_000_000.0] * 30
+    tradier = MemSource({
+        "V": bars(days, closes).with_columns(pl.Series("volume", quiet)),
+        "NEWS": bars(days, closes).with_columns(pl.lit(5_000_000.0).alias("volume")),
+        "THIN": bars(days, [20.0] * 60).with_columns(pl.lit(100.0).alias("volume")),
+    })  # fmt: skip
+    tiingo = MemSource({"V": bars(days, [210.0] * 60)})
+    caches = {
+        "tradier": CachedPrices(tradier, tmp_path / "tr"),
+        "tiingo": CachedPrices(tiingo, tmp_path / "ti"),
+    }
+    routes = [
+        PriceRoute(t, t, "tradier", days[0], days[-1], t, "current") for t in ("V", "NEWS", "THIN")
+    ]
+    _, report, _ = build_panel(routes, caches, days)
+    rep = {r["ticker"]: r for r in report}
+    assert rep["V"]["source"] == "tiingo" and rep["V"]["jumps_unverified"] == ""
+    assert rep["NEWS"]["source"] == "tradier" and rep["NEWS"]["jumps_unverified"] == ""
+    assert rep["THIN"]["dollar_volume"] == 2000
+    assert "THIN (THIN) via tradier:THIN trades only $2000" in caplog.text
+
+
 def test_fragment_of_delisted_series_is_dropped(tmp_path):
     days = weekdays(date(2021, 1, 4), 40)
     tiingo = MemSource({"WRK": bars(days[30:31], [50.0])})  # one bar on its last day

@@ -1556,3 +1556,27 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   scratch script; nothing in their reports says so) and are not new variants. H1-H4 definitions
   unchanged; their looks use the repaired prices. Still flagged, not checked: PARA on Tiingo has
   level jumps at 2024-09-20 / 09-24 (`jumps_unverified`), probably a bad Tiingo segment.
+- 2026-12-24 (user decision) WRONG-INSTRUMENT PRICES (from checking the PARA jumps above). Three
+  priced series were another security: **PARA** entirely (2022-02 -> 2025-09; Tiingo gives the
+  ticker to Parabolic Technologies, an ex-SPAC with 1:50 and 1:10 reverse splits), **V** on Tradier
+  before 2023-01-05 (152.62 vs Visa's 212.61, ~1% of the volume; a 38% jump, below `JUMP_LOG`) and
+  **ABC** via Tradier's COR before 2019-03-11 (49 vs 76). 32 of ~15.7k test-1 earnings days; all
+  before the holdout. Fix, in every config incl. the frozen variants: `price_overrides` ABC ->
+  tiingo:COR, PARA -> tiingo:PARAA (class A: thin, ~$1.1M a day, not the class B member; ends
+  2025-08-07, then cash). V needs no override: `_jumps` now also checks moves > 0.25 log that come
+  with a >= 10x lasting volume break (`SPLICE_LOG`, `VOLUME_BREAK`), and Tiingo replaces it. A
+  non-override series trading < $1M in its median session logs "wrong instrument?" (prices CSV:
+  `dollar_volume`). Also checked: volume breaks and dollar volume over the S&P 500 panel, Tiingo's
+  company names for the 12 `delisted` S&P 500 routes still trading at their window end and the 15
+  S&P 1000 Tiingo names: no other case. A wrong series with normal-looking volume could still pass.
+  VIAC (2019-12..2022-02) stays unpriced; PARAA's history would cover it (not decided).
+- 2026-12-24 RESULT re-runs with those prices (pre-holdout; previous run of the same day -> now):
+  **test 1** (run cb3a8a) close/market h1 +0.0191 -> +0.0193 (p 0.092), h2 +0.0319 -> +0.0319
+  (p 0.020); **test 5** masked (265034) h1 +0.0306 -> +0.0298 (p 0.028), h2 +0.0356 -> +0.0354
+  (p 0.026); no univariate IC moved by more than 0.0014 in either, model lifts by up to 0.010; no
+  BH discovery. **Test 8** (d58c5a): still no BH discovery in 45 tests. 3.01 (delisting notices)
+  at 5d went from -118 bp (p 0.054) to -153 bp (p 0.004; first BH threshold 0.0022), all of it from
+  one of 88 events: PARA's notice of 2025-08-07 (Skydance closing) had been given Parabolic's ~+30%
+  next-day jump. Fragile, noted only, not a finding. Run 07237d is the *old-price* comparison
+  for test 8 (scratch script, nothing in its report says so), not a new variant. No conclusion
+  changes; H1-H4 definitions unchanged.

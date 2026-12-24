@@ -577,6 +577,17 @@ def build_panel(
         # density of real bars from the window start to the last real bar (a delisted name
         # is not "missing" after it stopped trading)
         last_real = real["date"].max() if real.height else None
+        traded = _dollar_volume(real)
+        if traded is not None and traded < THIN_DOLLAR_VOLUME and rt.reason != "override":
+            # a vendor gave the ticker to another company (PARA: Paramount -> Parabolic)
+            log.warning(
+                "prices: %s (%s) via %s:%s trades only $%.0f a day: wrong instrument?",
+                rt.ticker,
+                rt.name,
+                used,
+                sym,
+                traded,
+            )
         span = sum(1 for d in sessions if rt.start <= d <= last_real) if last_real else 0
         cov = real.height / span if span else 0.0
         starts = _starts_ok(real, rt, sessions)
@@ -595,6 +606,7 @@ def build_panel(
                 "last_real": p.filter(~pl.col("synthetic"))["date"].max() if p.height else None,
                 "padded": padded,
                 "dropped": dropped,
+                "dollar_volume": round(traded) if traded is not None else None,
                 "jumps_confirmed": " ".join(map(str, sorted(verified & set(jumps)))),
                 "jumps_unverified": " ".join(map(str, unverified)),
                 **{
@@ -623,25 +635,46 @@ _NAME_STOP = {"inc", "corp", "corporation", "co", "company", "the", "ltd", "plc"
 JUMP_LOG = 0.6  # one-session |log total return| that needs a second vendor (2:1 = 0.69)
 
 
+SPLICE_LOG = 0.25  # smaller moves are checked too when the volume level changes with them
+VOLUME_BREAK = 10.0  # x between the 20-session median volumes (real news: < 7x, 2019-2026)
+THIN_DOLLAR_VOLUME = 1e6  # no index member's median session trades less: wrong instrument
+
+
+def _log_returns() -> pl.Expr:
+    return ((pl.col("close") + pl.col("div")) / pl.col("close").shift(1)).log()
+
+
 def _jumps(p: pl.DataFrame) -> dict[date, float]:
-    """Sessions whose close-to-close log total return exceeds ``JUMP_LOG`` in size."""
+    """Sessions that need a second vendor: close-to-close log total return above ``JUMP_LOG``
+    in size, or above ``SPLICE_LOG`` with a lasting ``VOLUME_BREAK`` in volume (V 2023-01-05:
+    +38% and 100x the volume, found 2026-12-24)."""
     if p.height < 2:
         return {}
+    vol = pl.col("volume")
+    before = vol.rolling_median(20, min_samples=10).shift(1)
+    after = vol.reverse().rolling_median(20, min_samples=10).reverse()
     r = p.sort("date").select(
-        "date", ((pl.col("close") + pl.col("div")) / pl.col("close").shift(1)).log().alias("r")
+        "date", _log_returns().alias("r"), (after / before).log().abs().alias("v")
     )
-    return dict(r.filter(pl.col("r").is_finite() & (pl.col("r").abs() > JUMP_LOG)).iter_rows())
+    big = pl.col("r").abs() > JUMP_LOG
+    splice = (pl.col("r").abs() > SPLICE_LOG) & (pl.col("v") > math.log(VOLUME_BREAK))
+    hit = r.filter(pl.col("r").is_finite() & (big | splice.fill_null(False)))
+    return dict(hit.select("date", "r").iter_rows())
 
 
 def _confirmed(jumps: dict[date, float], other: pl.DataFrame, tol: float = 0.2) -> set[date]:
-    """The jumps the other vendor's series shows too (same session, log return within tol)."""
+    """The jumps the other vendor's series shows too (same session, log return within tol,
+    or within half the jump if that is less)."""
     if other.height < 2:
         return set()
-    r = other.sort("date").select(
-        "date", ((pl.col("close") + pl.col("div")) / pl.col("close").shift(1)).log().alias("r")
-    )
+    r = other.sort("date").select("date", _log_returns().alias("r"))
     o = dict(r.drop_nulls("r").iter_rows())
-    return {d for d, x in jumps.items() if d in o and abs(o[d] - x) <= tol}
+    return {d for d, x in jumps.items() if d in o and abs(o[d] - x) <= min(tol, abs(x) / 2)}
+
+
+def _dollar_volume(p: pl.DataFrame) -> float | None:
+    """Median close x volume per session."""
+    return p.select((pl.col("close") * pl.col("volume")).median()).item() if p.height else None
 
 
 def _starts_ok(p: pl.DataFrame, rt: PriceRoute, sessions: list[date], slack: int = 10) -> bool:
