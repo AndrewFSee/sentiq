@@ -1492,3 +1492,43 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   tickers. SIVB 2023-03-28 (106.04 → 0.40, after four zero-volume stale bars) is the real
   collapse, not a splice.
   A repair (route overrides or a splice check in `CachedPrices`) needs a user decision.
+- 2026-12-23 (user decision) SPLICE CHECK, repairs the entry above. `build_panel` now compares
+  every Tradier series that has a one-session |log total return| > 0.6 (`JUMP_LOG`) with
+  Tiingo's: a jump Tiingo does not show (same session, within 0.2) is a splice, and Tiingo's
+  series is used if it is complete and has no unconfirmed jump of its own; a jump both show is
+  kept as real. Without a usable second source the series is kept with a warning. The prices CSV
+  has `jumps_confirmed` / `jumps_unverified`: read the latter before any holdout look. No
+  config changed (applies to every variant, frozen ones included). F, LNT, STZ, TT now route to
+  Tiingo (checked 2019 -> 2026-06, no jumps left); all four splices were in Tradier's own
+  series. BG, CB, D, DGX, IP, L, RSG have bad Tradier segments too, but start late or are
+  gappy, so the older rules should already send them to Tiingo. Past evals not re-run. Smaller
+  splices (< 0.6) are not detected. NaN opens (~120 symbols, 2025-03-06 / 2026-03-19): closes are
+  fine, so close-entry targets (H1-H3) are safe and pooled ICs drop the NaN next_open rows; the
+  model cells' gap control was not checked.
+- 2026-12-23 DATA ISSUE (found while checking the splices, NOT fixed, needs a user decision):
+  Tradier's close on the session BEFORE an ex-date already has that dividend subtracted, in the
+  API response itself (our parser only casts). Evidence, prices before 2026-07 only: vs Tiingo
+  on 35 symbols with both caches, 420 of 529 pre-ex closes are low by the dividend (82 of 84
+  where the yield is > 1%), e.g. F 2023-02-09 12.69 vs 13.49, dividend 0.80; without Tiingo, the
+  close is below that day's low on 25.4% of 12,321 pre-ex days vs 0.008% of other days, and
+  adding the dividend back puts 98.5% of those inside the day's range. SPY has it too (11 of 32
+  below the low, all 32 inside once restored). Effect: `forward_returns` adds the dividend on
+  top, so a close entry on the pre-ex day is overstated by the dividend yield and an exit on it
+  understated; windows that only span it are right. Per payer and quarter one entry and one
+  exit session per horizon are off by ~0.2-1% (more for special dividends), and the same dates
+  for every name through SPY. Touches the close-entry targets of all tests incl. H1-H4 (likely
+  noise, not measured), plus trailing return / volatility controls. Not every pre-ex day is
+  affected (small dividends: 338 of 445), so a fix needs a per-day test, not a blanket add-back.
+  ARI (S&P 1000) 2026-10-29 (-64%, $4.10 dividend ex 10-30) looks like the same error; the splice
+  check should route it to Tiingo.
+- 2026-12-23 RESULT transcripts-latency, Q3-2026 season (1,374 live calls; no prices used).
+  In hand by the next 09:30 open after the call date (= the backfill rule's tradable_at): Oct
+  13-31 67% (n 656; includes the 10-20 download failures), from Nov 1 82% (n 717; 83% by that
+  day's 15:50 decision). The rest mostly arrive a session later. This replaces the 10-20 first
+  look (28 of 29): the backfill rule is optimistic for ~1 call in 6, so test 5's IC is probably
+  somewhat overstated (delay sensitivity: about half is gone at +1 session). Live rows use
+  first_seen and are right; H1-H4 use 8-Ks only. Versus the release: median 21.7 h later, 22% in
+  hand by the first 15:50 decision after it. Test 5 not re-run.
+- 2026-12-23 (user decision) MIRROR no longer copies `data/ref/defeatbeta` (a new 2.3 GB file most
+  days, never deleted on the Seagate: 19 old copies, 41 GB, now removed). It is re-downloadable;
+  the calls are in the lake and the test-5 pin is in `D:\sentiq-archive`.
