@@ -2805,7 +2805,7 @@ def tone_market_cmd(
         monthly_total_returns,
         tone_market_table,
     )
-    from newsfeed.eval.prices import price_panel
+    from newsfeed.eval.prices import tradier_panel
 
     _setup_logging(verbose)
     cfg = load_config(config)
@@ -2822,9 +2822,9 @@ def tone_market_cmd(
             .select("item_id", "cik", "t_use", "sentiment")
         )
         tone = monthly_tone(rel, min_pairs=min_pairs).filter(pl.col("month") >= first)
-        bars = price_panel(
-            _price_caches(cfg)["tradier"],
-            [cfg.eval.market_etf],
+        bars, _ = tradier_panel(
+            _price_caches(cfg),
+            cfg.eval.market_etf,
             first - timedelta(days=10),
             utcnow().date(),
         )
@@ -3058,7 +3058,7 @@ def media_tone_cmd(
         market_table,
         session_tone,
     )
-    from newsfeed.eval.prices import price_panel
+    from newsfeed.eval.prices import tradier_panel
     from newsfeed.eval.report import partial_rank_corr
 
     _setup_logging(verbose)
@@ -3112,12 +3112,12 @@ def media_tone_cmd(
                 )
             return
         first = min(s["date"].min() for s in series.values())
-        bars = price_panel(
-            _price_caches(cfg)["tradier"],
-            [cfg.eval.market_etf],
+        bars, _ = tradier_panel(
+            _price_caches(cfg),
+            cfg.eval.market_etf,
             first - timedelta(days=60),
             utcnow().date(),
-        ).filter(pl.col("symbol") == cfg.eval.market_etf)
+        )
         # holdout sessions never enter the statistics or the saved table
         mkt = market_table(market_daily(bars), hold).filter(pl.col("date") < hold)
         sessions = mkt["date"].to_list()
@@ -3243,7 +3243,7 @@ def media_tone_h4_cmd(
         h4_test,
         market_daily,
     )
-    from newsfeed.eval.prices import price_panel
+    from newsfeed.eval.prices import tradier_panel
 
     _setup_logging(verbose)
     cfg = load_config(config)
@@ -3291,12 +3291,12 @@ def media_tone_h4_cmd(
         if not use_holdout:  # replication check vs test 14 (e) (no member filter)
             variants["test 14 (e) definition"] = _session_docs(ev, grid, "sentiment")
         hold = cfg.eval.holdout_start
-        bars = price_panel(
-            _price_caches(cfg)["tradier"],
-            [cfg.eval.market_etf],
+        bars, _ = tradier_panel(
+            _price_caches(cfg),
+            cfg.eval.market_etf,
             min(v["date"].min() for v in variants.values()) - timedelta(days=60),
             today,
-        ).filter(pl.col("symbol") == cfg.eval.market_etf)
+        )
         daily = market_daily(bars)
         look = today if use_holdout else None
         rows = []

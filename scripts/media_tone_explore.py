@@ -17,7 +17,7 @@ import typer
 from newsfeed import cli
 from newsfeed.config import load_config
 from newsfeed.eval.media import CONTROLS, market_daily, market_table, session_tone
-from newsfeed.eval.prices import price_panel
+from newsfeed.eval.prices import tradier_panel
 from newsfeed.eval.report import partial_rank_corr
 from newsfeed.timeutil import utcnow
 
@@ -41,12 +41,12 @@ def main(config: Path = typer.Option(...), reps: int = 10_000) -> None:  # noqa:
         e_un_b = cli._session_docs(e_un.join(both, on="item_id"), grid, "sentiment")
         e_m_b = cli._session_docs(em.join(both, on="item_id"), gm, "sentiment")
 
-        bars = price_panel(
-            cli._price_caches(cfg)["tradier"],
-            [cfg.eval.market_etf],
+        bars, _ = tradier_panel(
+            cli._price_caches(cfg),
+            cfg.eval.market_etf,
             docs["date"].min() - timedelta(days=60),
             utcnow().date(),
-        ).filter(pl.col("symbol") == cfg.eval.market_etf)
+        )
         mkt = market_table(market_daily(bars), hold).filter(pl.col("date") < hold)
         sessions = mkt["date"].to_list()
         sidx = np.arange(len(sessions))

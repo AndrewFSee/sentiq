@@ -3,6 +3,9 @@
 Tradier facts (verified 2026-10-10 against the API):
   * /v1/markets/history daily bars are **split-adjusted but not dividend-adjusted**
     (AAPL 2020-01-02 close = 75.0875 = 300.35 / 4).
+  * Exceptions, repaired by ``tradier_panel`` (never read Tradier returns without it): NYSE / Arca
+    closes before an ex-date have the dividend subtracted; dividends are not adjusted for
+    spin-offs and unlisted splits although the bars are.
   * /beta/markets/fundamentals/dividends gives ex-dates and split-adjusted cash amounts
     (NVDA's pre-split $0.04 appears as 0.004), consistent with the bars -> total returns are
     built here by adding dividends on ex-dates.
@@ -29,6 +32,7 @@ from urllib.parse import quote
 import httpx
 import polars as pl
 
+from newsfeed.eval.prediv import off_grid_until, rescale_dividends, restore_pre_ex_closes
 from newsfeed.ingest.http import HttpClient
 from newsfeed.timeutil import utcnow
 
@@ -275,6 +279,42 @@ def price_panel(
     return pl.concat(frames).sort("symbol", "date") if frames else pl.DataFrame()
 
 
+def tradier_panel(
+    caches: dict[str, CachedPrices], symbol: str, start: date, end: date, *, refresh: bool = False
+) -> tuple[pl.DataFrame, dict[str, int]]:
+    """``price_panel`` for one Tradier symbol with the pre-ex closes and dividend amounts
+    repaired (see ``eval.prediv``), and counts of what was done. The cache keeps the vendor's
+    own values; Tiingo is asked only for series with an unrecorded adjustment."""
+    cache = caches["tradier"]
+    bars = cache.daily_bars(symbol, start, end, refresh=refresh)
+    divs = cache.dividends(symbol, refresh=refresh)
+    note = {"restored": 0, "intact": 0, "unsettled": 0, "rescaled": 0, "unchecked": 0}
+    if bars.height and divs.filter(pl.col("ex_date").is_between(start, end)).height:
+        skip: set[date] = set()
+        until = off_grid_until(bars, cache.splits(symbol, refresh=refresh))
+        if until is not None:
+            part = bars.filter(pl.col("date") <= until)
+            n_ex = divs.filter(pl.col("ex_date").is_in(part["date"].implode())).height
+            if "tiingo" in caches and n_ex:
+                ti = caches["tiingo"]
+                other = ti.daily_bars(symbol, start, min(until, end), refresh=refresh)
+                divs, skip = rescale_dividends(part, divs, other, ti.dividends(symbol))
+            else:
+                skip = set(divs["ex_date"].to_list()) & set(part["date"].to_list())
+            note |= {"rescaled": n_ex - len(skip), "unchecked": len(skip)}
+            if skip:
+                log.warning("prices: %s %d dividends on an unchecked scale", symbol, len(skip))
+        bars, counts = restore_pre_ex_closes(bars, divs, skip)
+        note |= counts
+    p = (
+        bars.join(divs.rename({"ex_date": "date", "amount": "div"}), on="date", how="left")
+        .with_columns(pl.col("div").fill_null(0.0), pl.lit(symbol).alias("symbol"))
+        .select("symbol", "date", "open", "close", "volume", "div")
+        .sort("date")
+    )
+    return p, note
+
+
 class TiingoLimitError(RuntimeError):
     """Tiingo refused for quota reasons (HTTP 200 with only ``{"detail": ...}``, e.g. the free
     tier's 500 symbols per month). Never cached as "no data": the run stops instead."""
@@ -477,7 +517,11 @@ def build_panel(
     for rt in routes:
         n_exp = sum(1 for d in sessions if rt.start <= d <= rt.end)
         used, sym = rt.source, rt.fetch_symbol
-        p = price_panel(caches[used], [sym], rt.start, rt.end, refresh=refresh)
+        note: dict[str, int] = {}
+        if used == "tradier":
+            p, note = tradier_panel(caches, sym, rt.start, rt.end, refresh=refresh)
+        else:
+            p = price_panel(caches[used], [sym], rt.start, rt.end, refresh=refresh)
         if used == "tradier" and "tiingo" in caches and n_exp and not _good(p, rt, sessions):
             # Tradier lacks old history for some renamed names (WBD before 2022-04) and has
             # deterministic gaps for some listed ones (NOC before 2020-08, CSX 2024-06..2026-06)
@@ -553,6 +597,10 @@ def build_panel(
                 "dropped": dropped,
                 "jumps_confirmed": " ".join(map(str, sorted(verified & set(jumps)))),
                 "jumps_unverified": " ".join(map(str, unverified)),
+                **{
+                    f"prediv_{k}": note.get(k, 0) if used == "tradier" else 0
+                    for k in ("restored", "intact", "unsettled", "rescaled", "unchecked")
+                },
             }
         )
         if n_exp and (not starts or cov < 0.9):

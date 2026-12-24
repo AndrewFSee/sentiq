@@ -1532,3 +1532,27 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
 - 2026-12-23 (user decision) MIRROR no longer copies `data/ref/defeatbeta` (a new 2.3 GB file most
   days, never deleted on the Seagate: 19 old copies, 41 GB, now removed). It is re-downloadable;
   the calls are in the lake and the test-5 pin is in `D:\sentiq-archive`.
+- 2026-12-24 (user decision) DIVIDEND REPAIR (`eval/prediv.py`, used by every Tradier reader through
+  `prices.tradier_panel`; the cache keeps the vendor's values), fixes the pre-ex entry above. (a)
+  The pre-ex close error follows the *listing exchange*: NYSE / Arca closes (incl. SPY and the
+  sector ETFs) have the dividend subtracted, Nasdaq ones don't, and names that moved (WMT, KMB, HON,
+  AEP, ...) flip then. A day is proven lowered (close below the low, inside the range with the
+  dividend added) or intact (close + dividend above the high); other days take the state of the
+  evidence around them; unsettled days are left alone. (b) Second error found: bars adjusted for
+  a spin-off or an unlisted split (T, GE, MMM, IBM, DD, HON, CTVA, ...; XLK/XLE/XLB/XLU/XLY 2:1 in
+  2025-12, so their earlier dividends were doubled) come with unadjusted dividends. Detected by
+  opens off the whole-cent grid; amounts then come from Tiingo, scaled by the opens' ratio. Against
+  Tiingo closes, 479 of 531 pre-ex closes are right (105 before); the misses are nearly all other
+  bad Tradier segments; ~2% of restorations are wrong. In the evals: 8,589 closes restored, 2,398
+  intact, 629 unsettled, 706 dividends rescaled, 1 unchecked (DWDP). The prices CSV has
+  `prediv_*` counts per ticker.
+- 2026-12-24 RESULT re-runs with the repair, each also run without it on the same data and stored
+  feature sets (pre-holdout; IC without -> with): **test 1** (run 126438) close/market h1 +0.0189 ->
+  +0.0191 (p 0.092), h2 +0.0319 -> +0.0319 (p 0.020); **test 5** masked (ef79e6) h1 +0.0303 ->
+  +0.0306 (p 0.026), h2 +0.0353 -> +0.0356 (p 0.026); no BH discovery in either (1,000 reps cannot
+  reach the first threshold). **H4** pre-holdout check (28a98c, 10,000 reps) +0.088 -> +0.083
+  (CI [+0.036, +0.131], p 0.0006). No conclusion changes; the error was noise, as expected. Other
+  tests not re-run. Runs 6cbdd6, a1a59c and d8a724 are the *unrepaired* comparisons (made with a
+  scratch script; nothing in their reports says so) and are not new variants. H1-H4 definitions
+  unchanged; their looks use the repaired prices. Still flagged, not checked: PARA on Tiingo has
+  level jumps at 2024-09-20 / 09-24 (`jumps_unverified`), probably a bad Tiingo segment.
