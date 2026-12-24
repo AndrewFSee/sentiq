@@ -468,7 +468,8 @@ def build_panel(
     max_pad: int = 25,
 ) -> tuple[pl.DataFrame, list[dict], dict[str, pl.DataFrame]]:
     """Fetch every route (Tiingo when the Tradier series starts late or has gaps and Tiingo's
-    is better; then same-CIK / name-search candidates on Tiingo), pad series that stop trading
+    is better, or when Tradier has a level jump Tiingo does not show, i.e. a splice; then
+    same-CIK / name-search candidates on Tiingo), pad series that stop trading
     inside a non-current window with cash, and report what was used per ticker.
     Also returns, per ticker, the splits its bars are adjusted for (for market caps)."""
     frames, report = [], []
@@ -483,13 +484,30 @@ def build_panel(
             alt = price_panel(caches["tiingo"], [rt.ticker], rt.start, rt.end, refresh=refresh)
             if _quality(alt, rt, sessions) > _quality(p, rt, sessions):
                 p, used, sym = alt, "tiingo", rt.ticker
+        jumps = _jumps(p)
+        verified: set[date] = set()
+        if used == "tradier" and "tiingo" in caches and jumps:
+            # a level jump only Tradier shows is another instrument's history stitched on (F
+            # 2022-10-17: 350 -> 11.8, found 2026-11-29); one both vendors show is a real move
+            alt = price_panel(caches["tiingo"], [rt.ticker], rt.start, rt.end, refresh=refresh)
+            verified = _confirmed(jumps, alt)
+            if verified != set(jumps) and _good(alt, rt, sessions) and set(_jumps(alt)) <= verified:
+                log.warning(
+                    "prices: %s splice in Tradier at %s, using Tiingo",
+                    rt.ticker,
+                    sorted(set(jumps) - verified),
+                )
+                p, used, sym, jumps = alt, "tiingo", rt.ticker, _jumps(alt)
         if used == "tiingo" and n_exp and not _starts_ok(p, rt, sessions):
             for cand in _tiingo_candidates(rt, caches["tiingo"], exclude={sym}):
                 alt = price_panel(caches["tiingo"], [cand], rt.start, rt.end, refresh=refresh)
                 if _starts_ok(alt, rt, sessions) and alt.height > p.height:
                     log.info("prices: %s (%s) via Tiingo %s", rt.ticker, rt.name, cand)
-                    p, sym = alt, cand
+                    p, sym, jumps, verified = alt, cand, _jumps(alt), set()
                     break
+        unverified = sorted(set(jumps) - verified)
+        if unverified:
+            log.warning("prices: %s unverified level jumps at %s", rt.ticker, unverified)
         p = p.with_columns(pl.lit(rt.ticker).alias("symbol"), pl.lit(False).alias("synthetic"))
         if p.height:
             splits[rt.ticker] = caches[used].splits(sym, refresh=refresh)
@@ -533,6 +551,8 @@ def build_panel(
                 "last_real": p.filter(~pl.col("synthetic"))["date"].max() if p.height else None,
                 "padded": padded,
                 "dropped": dropped,
+                "jumps_confirmed": " ".join(map(str, sorted(verified & set(jumps)))),
+                "jumps_unverified": " ".join(map(str, unverified)),
             }
         )
         if n_exp and (not starts or cov < 0.9):
@@ -550,6 +570,30 @@ def build_panel(
 
 
 _NAME_STOP = {"inc", "corp", "corporation", "co", "company", "the", "ltd", "plc", "group"}
+
+
+JUMP_LOG = 0.6  # one-session |log total return| that needs a second vendor (2:1 = 0.69)
+
+
+def _jumps(p: pl.DataFrame) -> dict[date, float]:
+    """Sessions whose close-to-close log total return exceeds ``JUMP_LOG`` in size."""
+    if p.height < 2:
+        return {}
+    r = p.sort("date").select(
+        "date", ((pl.col("close") + pl.col("div")) / pl.col("close").shift(1)).log().alias("r")
+    )
+    return dict(r.filter(pl.col("r").is_finite() & (pl.col("r").abs() > JUMP_LOG)).iter_rows())
+
+
+def _confirmed(jumps: dict[date, float], other: pl.DataFrame, tol: float = 0.2) -> set[date]:
+    """The jumps the other vendor's series shows too (same session, log return within tol)."""
+    if other.height < 2:
+        return set()
+    r = other.sort("date").select(
+        "date", ((pl.col("close") + pl.col("div")) / pl.col("close").shift(1)).log().alias("r")
+    )
+    o = dict(r.drop_nulls("r").iter_rows())
+    return {d for d, x in jumps.items() if d in o and abs(o[d] - x) <= tol}
 
 
 def _starts_ok(p: pl.DataFrame, rt: PriceRoute, sessions: list[date], slack: int = 10) -> bool:

@@ -320,6 +320,31 @@ def test_gappy_tradier_series_replaced_by_tiingo_without_padding(tmp_path):
     assert report[0]["padded"] == 0  # a current listing is never padded with cash
 
 
+def test_spliced_tradier_series_replaced_but_real_jumps_kept(tmp_path):
+    days = weekdays(date(2021, 1, 4), 40)
+    spliced = [350.0] * 20 + [11.8] * 20  # another instrument's history in front
+    crash = [100.0] * 20 + [30.0] * 20  # both vendors show it
+    tradier = MemSource({t: bars(days, c) for t, c in
+                         (("F", spliced), ("REAL", crash), ("LONE", spliced))})  # fmt: skip
+    tiingo = MemSource({"F": bars(days, [11.8] * 40), "REAL": bars(days, crash)})
+    caches = {
+        "tradier": CachedPrices(tradier, tmp_path / "tr"),
+        "tiingo": CachedPrices(tiingo, tmp_path / "ti"),
+    }
+    routes = [
+        PriceRoute(t, t, "tradier", days[0], days[-1], t, "current") for t in ("F", "REAL", "LONE")
+    ]
+    panel, report, _ = build_panel(routes, caches, days)
+    rep = {r["ticker"]: r for r in report}
+    assert rep["F"]["source"] == "tiingo" and rep["F"]["jumps_unverified"] == ""
+    assert panel.filter(pl.col("symbol") == "F")["close"].unique().to_list() == [11.8]
+    assert rep["REAL"]["source"] == "tradier"
+    assert rep["REAL"]["jumps_confirmed"] == str(days[20])
+    # no second source: kept, but reported
+    assert rep["LONE"]["source"] == "tradier"
+    assert rep["LONE"]["jumps_unverified"] == str(days[20])
+
+
 def test_fragment_of_delisted_series_is_dropped(tmp_path):
     days = weekdays(date(2021, 1, 4), 40)
     tiingo = MemSource({"WRK": bars(days[30:31], [50.0])})  # one bar on its last day
