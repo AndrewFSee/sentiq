@@ -1665,3 +1665,27 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   own calls: +0.030 / +0.036, as before; the small difference from run 8d7c32 is 19 IR rows dropped
   (Trane's calls, shared-ticker fix) and 18 older calls scored for the first time; no other
   value changed.
+- 2026-12-25 PRE-SPECIFIED (before the sections were scored) Q&A vs prepared remarks, repeated with the
+  calls stored on 2026-12-24. Same construction as 2026-10-14: section views from the test-5 pin
+  (`scripts/backfill_transcript_gaps.py --sections`; 2,486 of 2,589 calls split, 103 without a Q&A
+  boundary skipped), masked scores, prompt 6108c555090fa4b3, `config/variants/
+  transcripts_{qa,prep}_masked.yaml`. Readout: `1d_llm_sent_cwmean` IC of each section and the
+  paired difference Q&A - prepared on identical rows at close/1 and close/2 market, 10,000 reps, on
+  (a) the full repaired sample 2019 -> June 2026 and (b) the new calls alone; other horizons, sector
+  and section vs full call reported. Reading as before: the Q&A carries the signal only if its IC
+  >= the full call's and the difference CI excludes 0; otherwise no evidence that either section
+  dominates. Descriptive, no BH family; (b) has little power (n ~2,450).
+- 2026-12-25 RESULT Q&A vs prepared remarks, repeated (run a1c85d, 10,000 reps; feature sets Q&A
+  b53c14711fb1 / prepared c0796472d673 / full call 07695b56fc1e; scoring 2 x 2,486 requests, 4
+  max_tokens, $2.29). Same answer as 2026-10-15: no evidence that either section dominates.
+  Close/market h1 / h2, identical rows: **full sample** (n 13,229) prepared +0.021 / +0.028, Q&A
+  +0.014 / +0.025, difference Q&A - prepared -0.007 (CI [-0.022, +0.007], p 0.36) / -0.003 (CI
+  [-0.019, +0.013], p 0.68); **new calls** (n 2,459) prepared -0.005 / +0.025, Q&A -0.004 / +0.016,
+  difference +0.001 (p 0.94) / -0.009 (p 0.66). Q&A vs the full call -0.005 / -0.006, n.s. October's
+  calls alone reproduce the old figures (+0.027 / +0.031 vs +0.019 / +0.029, n 10,770). The Q&A's
+  apparent edge at 5-20d in October does not repeat: on the new calls it is reversed at 20d (-0.023
+  market, p 0.24; -0.031 sector, p 0.058). No difference CI in any of the 90 cells excludes 0.
+  Mask ids: October's prepared scores sit under bbf0811e1737755e, so a plain `score` run would have
+  paid for those 10,872 again; the new calls were scored alone (id 47984665e27e2313) and features
+  take the latest score per text whatever its id. The two ids differ only in which CIK a
+  re-registered company's names belong to.

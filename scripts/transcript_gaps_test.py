@@ -7,6 +7,11 @@ IC > 0 with two-sided p < 0.025 in at least one cell. Also reported: the other c
 whole repaired sample and the calls test 5 had.
 
     nf.py scripts/transcript_gaps_test.py <feature_set_id>
+
+With the feature sets of the Q&A and prepared-remarks views it instead repeats the 2026-10-14
+section comparison (paired, identical rows; descriptive) on the whole sample and the new calls:
+
+    nf.py scripts/transcript_gaps_test.py <feature_set_id> <qa_set_id> <prep_set_id>
 """
 
 from __future__ import annotations
@@ -19,9 +24,9 @@ from pathlib import Path
 import polars as pl
 
 from newsfeed.cli import Context, _eval_inputs, _run, _write_report
-from newsfeed.config import load_config
+from newsfeed.config import AppConfig, load_config
 from newsfeed.eval.clusters import decision_times
-from newsfeed.eval.report import add_derived, univariate_cells
+from newsfeed.eval.report import add_derived, paired_ic_comparison, univariate_cells
 from newsfeed.timeutil import utcnow
 
 CONFIG = Path("config/variants/transcripts_masked.yaml")
@@ -30,33 +35,43 @@ NO_ID = r"^defeatbeta:.+:\d{4}-\d{2}-\d{2}$"
 CELLS = [("close", h, a) for h in (1, 2, 5, 10, 20) for a in ("market", "sector")]
 
 
-def main(set_id: str) -> None:
+def load_cfg() -> AppConfig:
     cfg = load_config(CONFIG)
-    cfg = cfg.model_copy(update={"eval": cfg.eval.model_copy(update={"bootstrap_reps": 10_000})})
+    return cfg.model_copy(update={"eval": cfg.eval.model_copy(update={"bootstrap_reps": 10_000})})
+
+
+def load_features(ctx: Context, set_id: str) -> pl.DataFrame:
+    f = ctx.store.features(set_id)
+    return add_derived(f.drop("feature_set_id", "build_run_id", "built_at", strict=False))
+
+
+def new_call_rows(ctx: Context, cfg: AppConfig, feats: pl.DataFrame) -> pl.DataFrame:
+    """(ticker, as_of) of the first decision after each call stored on 2026-12-24."""
+    calls = ctx.store.items_as_of(
+        utcnow(), source="transcripts", columns="item_id, native_id, tradable_at, meta"
+    ).filter(pl.col("native_id").str.contains(NO_ID) & (pl.col("tradable_at") < _holdout(cfg)))
+    grid = sorted(feats["as_of"].unique().to_list())
+    ev = calls.select(
+        "item_id",
+        pl.col("meta").str.json_path_match("$.cik").cast(pl.Int64).alias("cik"),
+        pl.Series(
+            "as_of",
+            decision_times(calls["tradable_at"].to_list(), grid),
+            dtype=pl.Datetime("us", "UTC"),
+        ),
+    ).drop_nulls("as_of")
+    ev = ev.with_columns(
+        pl.col("as_of").dt.convert_time_zone("America/New_York").dt.date().alias("date")
+    )
+    return ctx.fan_out(ev).select("ticker", "as_of").unique()
+
+
+def main(set_id: str) -> None:
+    cfg = load_cfg()
 
     def body(ctx: Context, run_id: str, stats: dict) -> None:
-        feats = add_derived(
-            ctx.store.features(set_id).drop(
-                "feature_set_id", "build_run_id", "built_at", strict=False
-            )
-        )
-        calls = ctx.store.items_as_of(
-            utcnow(), source="transcripts", columns="item_id, native_id, tradable_at, meta"
-        ).filter(pl.col("native_id").str.contains(NO_ID) & (pl.col("tradable_at") < _holdout(cfg)))
-        grid = sorted(feats["as_of"].unique().to_list())
-        ev = calls.select(
-            "item_id",
-            pl.col("meta").str.json_path_match("$.cik").cast(pl.Int64).alias("cik"),
-            pl.Series(
-                "as_of",
-                decision_times(calls["tradable_at"].to_list(), grid),
-                dtype=pl.Datetime("us", "UTC"),
-            ),
-        ).drop_nulls("as_of")
-        ev = ev.with_columns(
-            pl.col("as_of").dt.convert_time_zone("America/New_York").dt.date().alias("date")
-        )
-        new = ctx.fan_out(ev).select("ticker", "as_of").unique()
+        feats = load_features(ctx, set_id)
+        new = new_call_rows(ctx, cfg, feats)
         inp, _ = _eval_inputs(ctx, cfg, feats)
         keys = ["ticker", "as_of"]
         samples = {
@@ -100,9 +115,60 @@ def main(set_id: str) -> None:
     _run("transcript-gaps-test", cfg, {"feature_set": set_id}, body)
 
 
-def _holdout(cfg) -> pl.Expr:
+def sections(set_id: str, qa_id: str, prep_id: str) -> None:
+    cfg = load_cfg()
+    cfg = cfg.model_copy(update={"eval": cfg.eval.model_copy(update={"entries": ["close"]})})
+    keys = ["ticker", "as_of"]
+
+    def body(ctx: Context, run_id: str, stats: dict) -> None:
+        feats = load_features(ctx, set_id)
+        for name, sid in (("qa", qa_id), ("prep", prep_id)):
+            f = ctx.store.features(sid).select(*keys, pl.col(FEATURE).alias(name))
+            feats = feats.join(f, on=keys, how="left")
+        new = new_call_rows(ctx, cfg, feats)
+        inp, _ = _eval_inputs(ctx, cfg, feats)
+        frames = []
+        for sample, f in (
+            ("all", inp.features),
+            ("new", inp.features.join(new, on=keys, how="semi")),
+            ("october", inp.features.join(new, on=keys, how="anti")),
+        ):
+            for a, b in (("prep", "qa"), (FEATURE, "qa"), (FEATURE, "prep")):
+                r = paired_ic_comparison(replace(inp, features=f), cfg, a, b)
+                pair = f"{b} - {'full call' if a == FEATURE else a}"
+                frames.append(r.select(pl.lit(sample).alias("sample"), pl.lit(pair).alias("pair"),
+                                       pl.all()))  # fmt: skip
+        res = pl.concat(frames)
+        lines = [
+            f"# Q&A vs prepared remarks {run_id}",
+            "",
+            f"- feature sets: full call `{set_id}`, Q&A `{qa_id}`, prepared `{prep_id}`; masked,",
+            "  pre-holdout, identical rows per pair, 10,000 reps; descriptive",
+            "",
+            "| sample | pair (b - a) | cell | n | corr | IC a | IC b | diff | 95% CI | p |",
+            "|---|---|---|---|---|---|---|---|---|---|",
+        ]
+        for r in res.iter_rows(named=True):
+            lines.append(
+                f"| {r['sample']} | {r['pair']} | {r['entry']}/{r['horizon']}/{r['adjustment']} | "
+                f"{r['n']} | {r['corr_ab']:.2f} | {r['ic_a']:+.4f} | {r['ic_b']:+.4f} | "
+                f"{r['diff']:+.4f} | [{r['ci_lo']:+.3f}, {r['ci_hi']:+.3f}] | {r['p']:.3f} |"
+            )
+        path = _write_report(cfg, f"transcript-sections-{run_id}", "\n".join(lines) + "\n", res)
+        details = json.dumps({"sets": [set_id, qa_id, prep_id], "holdout": False})
+        with ctx.store.ops() as con:
+            con.execute(
+                "INSERT OR IGNORE INTO experiments VALUES ('transcript_sections', ?, ?, ?, ?)",
+                [run_id, utcnow(), run_id, details],
+            )
+        stats["report"] = str(path)
+
+    _run("transcript-sections", cfg, {"sets": [set_id, qa_id, prep_id]}, body)
+
+
+def _holdout(cfg: AppConfig) -> pl.Expr:
     return pl.lit(str(cfg.eval.holdout_start)).str.to_date().cast(pl.Datetime("us", "UTC"))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    (sections if len(sys.argv) > 2 else main)(*sys.argv[1:])
