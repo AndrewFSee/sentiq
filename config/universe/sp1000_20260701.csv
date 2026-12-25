@@ -374,7 +374,7 @@ VICR,751978,Vicor Corporation,2026-07-01,,Industrials,sp400,wiki rev 1360492269 
 VLY,714310,Valley Bank,2026-07-01,,Financials,sp400,wiki rev 1360492269 2026-06-21T20:21:57Z
 VMI,102729,Valmont Industries,2026-07-01,,Industrials,sp400,wiki rev 1360492269 2026-06-21T20:21:57Z
 VNO,899689,Vornado Realty Trust,2026-07-01,,Real Estate,sp400,wiki rev 1360492269 2026-06-21T20:21:57Z
-VNOM,1602065,Viper Energy,2026-07-01,,Energy,sp400,wiki rev 1360492269 2026-06-21T20:21:57Z
+VNOM,2074176,Viper Energy,2026-07-01,,Energy,sp400,wiki rev 1360492269 2026-06-21T20:21:57Z; CIK corrected 2026-12-25 (was 1602065)
 VNT,1786842,Vontier,2026-07-01,,Information Technology,sp400,wiki rev 1360492269 2026-06-21T20:21:57Z
 VOYA,1535929,Voya Financial,2026-07-01,,Financials,sp400,wiki rev 1360492269 2026-06-21T20:21:57Z
 VVV,1674910,Valvoline,2026-07-01,,Consumer Discretionary,sp400,wiki rev 1360492269 2026-06-21T20:21:57Z
@@ -593,7 +593,7 @@ EVTC,1559865,"EVERTEC, Inc.",2026-07-01,,Financials,sp600,wiki rev 1361863284 20
 EXTR,1078271,"Extreme Networks, Inc.",2026-07-01,,Information Technology,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 EYE,1710155,National Vision Holdings,2026-07-01,,Consumer Discretionary,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 EZPW,876523,"EZCORP, Inc.",2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
-FA,1649749,First Advantage Corporation,2026-07-01,,Industrials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
+FA,1210677,First Advantage Corporation,2026-07-01,,Industrials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z; CIK corrected 2026-12-25 (was 1649749)
 FBK,1649749,FB Financial Corp.,2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 FBNC,811589,First Bancorp (Southern Pines NC),2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 FBP,1057706,First BanCorp (Puerto Rico),2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
@@ -766,7 +766,7 @@ NATL,1974138,NCR Atleos,2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06
 NAVI,1593538,Navient,2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 NBHC,1475841,National Bank Holdings Corporation,2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 NBTB,790359,"NBT Bancorp, Inc.",2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
-NE,72207,Noble Corporation,2026-07-01,,Energy,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
+NE,1895262,Noble Corporation,2026-07-01,,Energy,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z; CIK corrected 2026-12-25 (was 72207)
 NEO,1077183,"NeoGenomics Laboratories, Inc.",2026-07-01,,Health Care,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 NEOG,711377,Neogen,2026-07-01,,Health Care,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 NGVT,1653477,"Ingevity, Corp.",2026-07-01,,Materials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
@@ -976,7 +976,7 @@ WAFD,936528,"WaFd, Inc.",2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-0
 WAY,1990354,Waystar Holding Corp,2026-07-01,,Health Care,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 WD,1497770,"Walker & Dunlop, Inc.",2026-07-01,,Financials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 WDFC,105132,WD-40 Company,2026-07-01,,Consumer Staples,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
-WEN,105668,The Wendy's Company,2026-07-01,,Consumer Discretionary,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
+WEN,30697,The Wendy's Company,2026-07-01,,Consumer Discretionary,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z; CIK corrected 2026-12-25 (was 105668)
 WERN,793074,Werner Enterprises,2026-07-01,,Industrials,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 WGO,107687,"Winnebago Industries, Inc.",2026-07-01,,Consumer Discretionary,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z
 WHD,1699136,"Cactus, Inc.",2026-07-01,,Energy,sp600,wiki rev 1361863284 2026-06-30T14:55:17Z

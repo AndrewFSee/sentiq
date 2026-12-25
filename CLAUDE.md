@@ -1627,3 +1627,41 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   Financial's (FBK); SEC's map has FA = 1210677. The Wikipedia revision had the error. So First
   Advantage's own 8-Ks are not collected, and FB Financial's reach FA's rows as well. 1 of 1,000
   companies; no H3 outcome has been looked at.
+- 2026-12-25 PRE-REGISTERED test 15 (user-approved; written before these calls were scored or any
+  return was computed for them): earnings calls test 5 never saw. **Calls:** the 2,589 transcripts stored on
+  2026-12-24 (no `transcripts_id` in the pin). **Scoring:** masked, Haiku 5.5, prompt
+  6108c555090fa4b3, mask id 47984665e27e2313, batch, estimated $2.22-2.46 (2,607 requests incl. 18
+  older calls without a masked score). **Features / events:** `config/variants/
+  transcripts_masked.yaml`, feature set rebuilt, FEATURE_VERSION 3. **Primary:** test 5's statistic
+  on the new calls only: ticker-days whose 1d window holds one of the new calls;
+  `1d_llm_sent_cwmean`, pooled rank IC > 0, close entry, h in {1, 2}, market-adjusted, circular block
+  bootstrap over sessions, 10,000 reps; labels end before 2026-07-01. Pass = two-sided p < 0.025 in
+  at least one of the two cells (Bonferroni). **Secondary (reported, not tested):** the same cells
+  sector-adjusted and at h 5 / 10 / 20; the full repaired sample 2019 -> June 2026 (replaces test 5's
+  estimate; not independent of it); the difference between old and new calls. **Reading:** a pass
+  is an out-of-sample replication of test 5 on later calls; a fail with a CI covering test 5's +0.03
+  is inconclusive, not a refutation. **Power:** low, ~10% per cell at p < 0.025 (~15% for
+  either) if the true IC is 0.03: n ~2,500 gives a standard error of ~0.03, from test 5's CIs. **Caveats:** Haiku may recall part of this period; live arrival was a session
+  later than the backfill rule assumes for ~1 call in 6; H1-H4 are unaffected.
+- 2026-12-25 (user decision) H3 LIST AMENDED before any H3 outcome was looked at: four companies had
+  another firm's CIK in `config/universe/sp1000_20260701.csv` (errors in the Wikipedia revision),
+  now corrected: FA 1649749 (FB Financial) -> 1210677, NE 72207 (Noble Energy) -> 1895262, WEN
+  105668 (pre-2008 Wendy's) -> 30697, VNOM 1602065 (pre-2025 Viper) -> 2074176. Every other CIK
+  was checked against SEC's ticker map and filing lists; OZK and PFBC have no 8-Ks because they file
+  with the FDIC. The four companies' 35 8-Ks since April are stored under the backfill rule (run
+  20261225T045519Z-327e88), live from now on; their calls were not backfilled. FB Financial's 11
+  filings carried both tickers and no longer count for FA (`scripts/fix_fa_tags.py`: a new row per
+  item, timing verbatim); they were re-scored under FBK, with the new filings (29 requests, $0.02).
+  Full relink run 20261225T040117Z-c4a6cf, no story changed. H3 feature set d70fcff284ea predates
+  this; the looks rebuild features anyway.
+- 2026-12-25 RESULT test 15 (run b9b1e3, 10,000 reps; feature set 07695b56fc1e; scoring batch
+  msgbatch_01DjCm5ggpJzAhj6rWYwfySp, 2,602 ok, 5 max_tokens, $2.23): primary FAILS. New calls
+  (n 2,567), close/market IC h1 -0.016 (CI [-0.064, +0.032], p 0.51), h2 +0.023 (CI [-0.029,
+  +0.072], p 0.36); sector -0.002 / +0.037, h5-20 +0.010..+0.055, all n.s. By the pre-registered
+  reading inconclusive, not a refutation (both CIs still cover +0.03, h1 only just); no replication
+  of test 5 either. **Full repaired sample, 2019 -> June 2026 (n 13,887), replaces test 5's
+  estimate:** h1 +0.021 (p 0.090), h2 +0.032 (CI [+0.007, +0.059], p 0.013; x2 cells = 0.026); sector
+  +0.018 / +0.031. So h1 is no longer nominally significant and h2 is about unchanged. On test 5's
+  own calls: +0.030 / +0.036, as before; the small difference from run 8d7c32 is 19 IR rows dropped
+  (Trane's calls, shared-ticker fix) and 18 older calls scored for the first time; no other
+  value changed.
