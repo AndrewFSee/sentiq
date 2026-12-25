@@ -1590,3 +1590,19 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   prices CSV. close/market h1 +0.0193 -> +0.0194 (p 0.088), h2 +0.0319 -> +0.0318 (p 0.020); no
   univariate IC moved by more than 0.0007, model lifts by up to 0.005; no BH discovery. No
   conclusion changes.
+- 2026-12-24 RESULT test 5 (masked) re-run with VIAC priced (run 8d7c32, pre-holdout, 1,000 reps):
+  identical to run 265034 in every cell (h1 +0.0298, p 0.028; h2 +0.0354, p 0.026; n 11,321),
+  because no ViacomCBS / Paramount call was ever stored, so the new prices touch no row.
+- 2026-12-24 DATA ISSUE (found while checking why, NOT fixed, needs a user decision): **test 5
+  misses most calls from mid-Feb 2025 to June 2026.** `TranscriptsAdapter._rows` selects calls by
+  `transcripts_id`, and the source leaves that id empty for many rows that do have the text; they
+  are dropped without a warning or counter. In the pin (860d42a), calls filed under a member's
+  ticker, id empty / all: 2019-2024 49 / 11,170 in total, 2025 1,627 / 1,976, 2026 to June
+  925 / 986. Scored call-days in feature set 09557d983019: 1,737-1,893 a year for 2019-2024, 336
+  in 2025, 68 in 2026. So test 5, its Q&A / prepared split, test 5b and the transcript delay
+  sensitivity are in effect 2019 -> Feb 2025 results; their logged "2019-2026" sample is wrong
+  for the last ~16 months. Calls from 2026-06 on have ids (live collection is not affected). H1-H4
+  use 8-Ks only: unaffected. A repair needs an id for these rows (e.g. symbol + fiscal period),
+  a duplicate check, a backfill, paid scoring and a pre-registered re-run. Separate, documented
+  limit: calls of companies no longer in SEC's current ticker map (PARA, HES, WBA, DFS, ...) are
+  also absent, though the pin has text for several of them.
