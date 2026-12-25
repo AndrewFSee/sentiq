@@ -424,14 +424,19 @@ class PitUniverse:
     def as_universe(self, tickers: list[str] | None = None) -> Universe:
         """Static CIK -> tickers map over all ever-members (rows are filtered by membership
         at T downstream). A CIK may carry several tickers over time (FB -> META) and a ticker
-        several CIKs (re-domiciles); both are fine for linking by filer CIK."""
+        several CIKs (re-domiciles); both are fine for linking by filer CIK.
+
+        The CIK order is fixed (descending) because ticker -> CIK maps built from this keep the
+        last one: the names of a re-registered company (Exxon 34088 -> 2115436) then always go
+        to its older CIK. A random order gave the mask lexicon one of two ids per process, and
+        on the wrong one every masked score looked missing (2026-12-24)."""
         m = (
             self.members
             if tickers is None
             else self.members.filter(pl.col("ticker").is_in(tickers))
         )
         c2t: dict[int, list[str]] = {}
-        for r in m.select("cik", "ticker").unique().to_dicts():
+        for r in m.select("cik", "ticker").unique().sort("cik", descending=True).to_dicts():
             c2t.setdefault(int(r["cik"]), []).append(r["ticker"])
         return Universe({k: sorted(v) for k, v in c2t.items()})
 
@@ -442,10 +447,9 @@ class PitUniverse:
         )
 
     def titles(self) -> dict[int, str]:
-        return {
-            int(r["cik"]): r["name"]
-            for r in self.members.sort("start").unique("cik", keep="last").to_dicts()
-        }
+        """Latest name per CIK; share classes that start together: the first ticker's name."""
+        m = self.members.sort(["start", "ticker"], descending=[False, True])
+        return {int(r["cik"]): r["name"] for r in m.to_dicts()}
 
     def member_frame(self) -> pl.DataFrame:
         return self.members.select("ticker", "start", "end")

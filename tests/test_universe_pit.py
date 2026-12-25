@@ -269,3 +269,30 @@ def test_edgar_backfill_respects_cik_windows(cfg, http, ticker_map, store, clock
     ]
     adapter.cik_windows = {999: (start, end)}  # CIK not covered -> nothing listed
     assert list(adapter.backfill(start, end, skip=store.has_item)) == []
+
+
+def test_company_order_and_names_do_not_depend_on_row_order():
+    """The mask lexicon hashes names and ticker -> CIK owners; a random order made masked scores
+    look missing. Re-registered XOM: the older CIK comes last (it wins in ticker -> CIK maps);
+    share classes that start together: the first ticker's name."""
+    members = pl.DataFrame(
+        [
+            ("XOM", 34088, "ExxonMobil", date(2019, 1, 1), date(2026, 6, 1)),
+            ("XOM", 2115436, "Exxon Mobil", date(2026, 6, 1), None),
+            ("FOXA", 1754301, "Fox (Class A)", date(2019, 3, 19), None),
+            ("FOX", 1754301, "Fox (Class B)", date(2019, 3, 19), None),
+        ],
+        schema={
+            "ticker": pl.String,
+            "cik": pl.Int64,
+            "name": pl.String,
+            "start": pl.Date,
+            "end": pl.Date,
+        },
+        orient="row",
+    )
+    sectors = pl.DataFrame(schema={"ticker": pl.String, "valid_from": pl.Date, "sector": pl.String})
+    for seed in range(20):
+        u = PitUniverse(members.sample(fraction=1.0, shuffle=True, seed=seed), sectors)
+        assert list(u.as_universe().cik_to_tickers) == [2115436, 1754301, 34088]
+        assert u.titles()[1754301] == "Fox (Class B)"

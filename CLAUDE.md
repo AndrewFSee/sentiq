@@ -1606,3 +1606,24 @@ bash scripts/distill_walkforward.sh                 # walk-forward students wf1-
   a duplicate check, a backfill, paid scoring and a pre-registered re-run. Separate, documented
   limit: calls of companies no longer in SEC's current ticker map (PARA, HES, WBA, DFS, ...) are
   also absent, though the pin has text for several of them.
+- 2026-12-24 (user decision) MISSING CALLS STORED, repairs the entry above; nothing scored yet. Rows
+  without a `transcripts_id` are now identified as `defeatbeta:<symbol>:<call date>`, and count only
+  under one of the company's own tickers and only if the company has no other row that day (3,549
+  such rows inside test 5's windows are copies, mostly preferred shares: BAC-PB, ALL-PH, ...).
+  `scripts/backfill_transcript_gaps.py` stored 2,589 calls from the test-5 pin (run
+  20261225T023409Z-51a479; 72 of 2019-2024, 1,610 of 2025, 907 of 2026 to May), backfill rule. Their
+  dates look as good as the others' (81% on the earnings 8-K's date, 19% the next day; 82 / 18 for
+  calls with an id). One known bad row: DLTR 2025-06-04 repeats the March call's text (stale, not
+  look-ahead). No earlier item changed story. Two bugs found on the way, both fixed: (a) the story
+  rebuild after an old item is added loaded every later body at once and overflowed a 2 GB Arrow
+  buffer (`dedupe._load_texts`, now batched and cut to `max_chars`); (b) `mask_id` was random per
+  process (47984665e27e2313 or bbf0811e1737755e for the S&P 500 configs): the CIK order of
+  `as_universe` decided whether Exxon's names went to CIK 34088 or 2115436. On the wrong id every
+  masked score looked missing, i.e. would have been paid for again. The order is now fixed and gives
+  47984665e27e2313 (test 5's id). Masked scores stored under bbf0811e1737755e (27,564) stay valid
+  but would be re-scored by a new masked run over the same documents: check the dry run first.
+- 2026-12-24 DATA ISSUE in the frozen H3 list (NOT fixed, needs a user decision):
+  `config/universe/sp1000_20260701.csv` gives FA (First Advantage) CIK 1649749, which is FB
+  Financial's (FBK); SEC's map has FA = 1210677. The Wikipedia revision had the error. So First
+  Advantage's own 8-Ks are not collected, and FB Financial's reach FA's rows as well. 1 of 1,000
+  companies; no H3 outcome has been looked at.

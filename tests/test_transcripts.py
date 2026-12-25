@@ -159,3 +159,40 @@ def test_section_views(cfg, tmp_path):
     assert "Revenue grew" in prep[0].body_text and "margins" not in prep[0].body_text
     assert prep[0].source == "transcripts_prep" and prep[0].native_id == "defeatbeta:9:prep"
     assert split_sections(["Operator: Welcome.", "CEO: Hello."]) is None
+
+
+def test_calls_without_an_id_are_kept_once(cfg, tmp_path):
+    """The source leaves transcripts_id empty on many rows that have the text. They were dropped
+    silently; now they are identified by symbol + call date. A call the source holds more than
+    once (two fiscal labels, preferred shares) is taken once, preferring the row with an id."""
+    rows = [
+        ("NEWT", 2025, 1, "2025-04-29", "NULL", "First quarter."),
+        ("NEWT", 2025, 4, "2026-02-24", "NULL", "Year end, first copy."),
+        ("NEWT", 2026, 4, "2026-02-24", "NULL", "Year end, second copy."),
+        ("NEWT", 2022, 3, "2022-11-16", "NULL", "Copy without id."),
+        ("NEWT", 2023, 3, "2022-11-16", 7, "Copy with id."),
+        ("NEWT-PA", 2022, 3, "2022-11-16", "NULL", "Preferred-share copy."),
+        ("NEWT-PA", 2025, 2, "2025-07-29", "NULL", "Preferred share only."),
+        ("ZZZZ", 2025, 1, "2025-04-29", "NULL", "Not in universe."),
+    ]
+    p = tmp_path / "t.parquet"
+    values = ",".join(
+        f"('{s}', {y}, {q}, '{d}', {i}, [{para(1, 'Operator', x)}])" for s, y, q, d, i, x in rows
+    )
+    duckdb.connect().execute(
+        f"COPY (SELECT * FROM (VALUES {values}) v(symbol, fiscal_year, fiscal_quarter, "
+        f"report_date, transcripts_id, transcripts)) TO '{p.as_posix()}' (FORMAT PARQUET)"
+    )
+    a = TranscriptsAdapter(
+        cfg.sources.transcripts.model_copy(update={"path": p}),
+        Universe({42: ["NEWT"]}),
+        TickerMap(ticker_to_cik={"NEWT": 42, "NEWT-PA": 42, "ZZZZ": 99}),
+    )
+    start, end = datetime(2022, 1, 1, tzinfo=UTC), datetime(2026, 7, 1, tzinfo=UTC)
+    got = {i.native_id: i.body_text for i in a.backfill(start, end, skip=lambda _id: False)}
+    assert got == {
+        "defeatbeta:7": "Operator: Copy with id.",
+        "defeatbeta:NEWT:2025-04-29": "Operator: First quarter.",
+        "defeatbeta:NEWT:2026-02-24": "Operator: Year end, first copy.",
+    }
+    assert (a.stats["no_id"], a.stats["no_id_copy"]) == (2, 4)

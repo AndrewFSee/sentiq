@@ -7,7 +7,9 @@ fiscal_quarter) with ``report_date`` (call DATE only, no time) and speaker-label
 ``symbol`` is the company's CURRENT ticker (FB-era calls are under META), so symbols map to a
 company through SEC's current ticker map; delisted companies are largely absent. report_date
 equals the earnings 8-K date for 78% of calls and the next day for 20% (after-close releases,
-next-morning calls). Some 2025 rows start with empty "AI Insights" paragraphs.
+next-morning calls). Some 2025 rows start with empty "AI Insights" paragraphs. ``transcripts_id``
+is empty for many rows that do have the text (in 860d42a: most calls of 2025-02 .. 2026-06);
+those are identified by symbol and call date.
 
 Timing (conservative, no look-ahead): with no time of day and vendor publication lagging the
 call, ``published_at`` is set to the END of report_date in New York; the standard rules then
@@ -168,6 +170,14 @@ class TranscriptsAdapter:
                 self._bump(f"tag_dropped_{t}")
         return out
 
+    def _cik(self, symbol: str) -> int | None:
+        return self.tmap.ticker_to_cik.get(normalize_ticker(str(symbol)))
+
+    def _native_id(self, r: dict) -> str:
+        tid = r["transcripts_id"]
+        key = f"{r['symbol']}:{str(r['report_date'])[:10]}" if tid is None else tid
+        return f"defeatbeta:{key}" + ("" if self.section == "full" else f":{self.section}")
+
     def _bump(self, key: str) -> None:
         self.stats[key] = self.stats.get(key, 0) + 1
 
@@ -182,34 +192,51 @@ class TranscriptsAdapter:
         # 1) metadata only (the text column is ~2 GB: never sort or scan it in bulk)
         meta = con.execute(
             """
-            SELECT transcripts_id, symbol, report_date FROM read_parquet(?)
+            SELECT transcripts_id, symbol, report_date, fiscal_year, fiscal_quarter
+            FROM read_parquet(?)
             WHERE report_date >= ? AND report_date < ?
-            ORDER BY report_date, symbol, transcripts_id
+            ORDER BY report_date, symbol, transcripts_id, fiscal_year, fiscal_quarter
             """,
             [path.as_posix(), d0.isoformat(), d1.isoformat()],
         ).fetchall()
         # 2) keep calls of universe companies; fetch their text in ONE streaming pass (semi-join,
         #    no sort: ingest order doesn't matter, stories are rebuilt in time order anyway)
-        wanted = [
-            tid
-            for tid, sym, _ in meta
-            if self.tmap.ticker_to_cik.get(normalize_ticker(str(sym)))
-            in self.universe.cik_to_tickers
-        ]
-        self.stats["not_in_universe"] = (
-            self.stats.get("not_in_universe", 0) + len(meta) - len(wanted)
-        )
+        ours = [m for m in meta if self._cik(m[1]) in self.universe.cik_to_tickers]
+        self.stats["not_in_universe"] = self.stats.get("not_in_universe", 0) + len(meta) - len(ours)
+        # Rows without a transcripts_id are identified by (symbol, call date). Many are copies:
+        # preferred shares and notes repeat the company's calls under their own symbol, and a few
+        # calls appear under two fiscal labels. So such a row counts only under a ticker of the
+        # company itself, and only if the company has no other row on that date.
+        seen = {(self._cik(sym), d) for tid, sym, d, _, _ in ours if tid is not None}
+        wanted = []
+        for tid, sym, d, fy, fq in ours:
+            if tid is None:
+                cik = self._cik(sym)
+                own = normalize_ticker(str(sym)) in self.universe.tickers_for(cik)
+                if not own or (cik, d) in seen:
+                    self._bump("no_id_copy")
+                    continue
+                seen.add((cik, d))
+                self._bump("no_id")
+            wanted.append((sym, fy, fq))
         if not wanted:
             con.close()
             return
         con.execute("SET preserve_insertion_order = false")
-        con.execute("CREATE TEMP TABLE wanted AS SELECT unnest(?) AS tid", [wanted])
+        # (symbol, fiscal year, fiscal quarter) is unique in the dataset; transcripts_id is not
+        # always set
+        con.execute(
+            "CREATE TEMP TABLE wanted AS SELECT unnest(?) AS sym, unnest(?) AS fy, unnest(?) AS fq",
+            [list(c) for c in zip(*wanted, strict=True)],
+        )
         cur = con.execute(
             """
             SELECT symbol, fiscal_year, fiscal_quarter, report_date, transcripts_id, transcripts
-            FROM read_parquet(?) t WHERE t.transcripts_id IN (SELECT tid FROM wanted)
+            FROM read_parquet(?) t SEMI JOIN wanted w
+              ON t.symbol = w.sym AND t.fiscal_year = w.fy AND t.fiscal_quarter = w.fq
+            WHERE t.report_date >= ? AND t.report_date < ?
             """,
-            [path.as_posix()],
+            [path.as_posix(), d0.isoformat(), d1.isoformat()],
         )
         cols = [c[0] for c in cur.description]
         while batch := cur.fetchmany(100):
@@ -219,7 +246,7 @@ class TranscriptsAdapter:
 
     def _item(self, r: dict, *, mode: IngestMode, first_seen: datetime) -> RawItem | None:
         sym = normalize_ticker(str(r["symbol"]))
-        cik = self.tmap.ticker_to_cik.get(sym)
+        cik = self._cik(sym)
         if cik is None or cik not in self.universe.cik_to_tickers:
             self._bump("not_in_universe")
             return None
@@ -247,11 +274,10 @@ class TranscriptsAdapter:
         body, truncated = truncate_tokens(text, self.cfg.max_tokens, self.cfg.chars_per_token)
         q, y = r["fiscal_quarter"], r["fiscal_year"]
         self._bump("items")
-        suffix = "" if self.section == "full" else f":{self.section}"
         label = {"full": "", "qa": " (Q&A only)", "prep": " (prepared remarks only)"}
         return RawItem(
             source=self.name,
-            native_id=f"defeatbeta:{r['transcripts_id']}{suffix}",
+            native_id=self._native_id(r),
             publisher="Earnings call (defeatbeta)",
             url=None,
             title=f"{sym} earnings call transcript, fiscal Q{q} {y}{label[self.section]}",
@@ -284,9 +310,7 @@ class TranscriptsAdapter:
         d0 = start.astimezone(NY).date() - timedelta(days=1)
         d1 = end.astimezone(NY).date() + timedelta(days=1)
         for r in self._rows(d0, d1):
-            native = f"defeatbeta:{r['transcripts_id']}" + (
-                "" if self.section == "full" else f":{self.section}"
-            )
+            native = self._native_id(r)
             try:
                 d = date.fromisoformat(str(r["report_date"])[:10])
                 if not (start <= end_of_day_ny(d) < end):
@@ -323,9 +347,7 @@ class TranscriptsAdapter:
         for r in self._rows(
             today - timedelta(days=self.cfg.poll_lookback_days), today + timedelta(1)
         ):
-            native = f"defeatbeta:{r['transcripts_id']}" + (
-                "" if self.section == "full" else f":{self.section}"
-            )
+            native = self._native_id(r)
             d = end_of_day_ny(date.fromisoformat(str(r["report_date"])[:10]))
             newest = d if newest is None else max(newest, d)
             if skip(make_item_id(self.name, native)):

@@ -259,7 +259,9 @@ def rebuild_stories(
         keys, (cutoff[0] - window, datetime.min.replace(tzinfo=cutoff[0].tzinfo), "")
     )
     need_text = [r["item_id"] for r in meta[ctx_lo:]]
-    texts = _load_texts(store, need_text, sorted({r["source"] for r in meta[ctx_lo:]}))
+    texts = _load_texts(
+        store, need_text, sorted({r["source"] for r in meta[ctx_lo:]}), cfg.max_chars
+    )
 
     assigner = StoryAssigner(cfg)
     for i, r in enumerate(meta[:start]):
@@ -327,14 +329,25 @@ def _node(
 
 
 def _load_texts(
-    store: Store, item_ids: list[str], sources: list[str] | None = None
+    store: Store,
+    item_ids: list[str],
+    sources: list[str] | None,
+    max_chars: int,
+    batch_size: int = 10_000,
 ) -> dict[str, str]:
-    if not item_ids:
-        return {}
+    """Near-duplicate texts, cut to the ``max_chars`` the MinHash reads anyway."""
     # by id before the view's dedupe window: via the view, DuckDB reads every body in the lake
     # (10-K/10-Q text incl.) before the id filter -- 16-18 GB per collect cycle with a new item
-    df = store.items_by_id(item_ids, sources=sources, columns="item_id, title, body_text")
-    return {r["item_id"]: dedupe_text(r["title"], r["body_text"]) for r in df.iter_rows(named=True)}
+    # In batches: an old item added late makes this read everything after it, and all those bodies
+    # at once overflow a 2 GB Arrow buffer (2026-12-24).
+    out: dict[str, str] = {}
+    for s in range(0, len(item_ids), batch_size):
+        df = store.items_by_id(
+            item_ids[s : s + batch_size], sources=sources, columns="item_id, title, body_text"
+        )
+        for r in df.iter_rows(named=True):
+            out[r["item_id"]] = dedupe_text(r["title"], r["body_text"])[:max_chars]
+    return out
 
 
 # --------------------------------------------------------------------------- PIT access
